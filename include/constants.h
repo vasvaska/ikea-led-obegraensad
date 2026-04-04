@@ -18,13 +18,12 @@
 #define PIN_LATCH 6
 #define PIN_BUTTON 7
 #elif defined(CONFIG_IDF_TARGET_ESP32S3)
-// Matches the Xiao ESP32S3 column of the wiring table in the README:
-// D4=GPIO5, D10/MOSI=GPIO9, D8/SCK=GPIO7, D5=GPIO6, D3=GPIO4.
-#define PIN_ENABLE 5
+// Custom Xiao wiring leaves GPIO4/5/6 available for the I2S microphone.
+#define PIN_ENABLE 2
 #define PIN_DATA 9
 #define PIN_CLOCK 7
-#define PIN_LATCH 6
-#define PIN_BUTTON 4
+#define PIN_LATCH 44
+#define PIN_BUTTON 8
 #elif defined(ESP32)
 #define PIN_ENABLE 26
 #define PIN_DATA 27
@@ -50,7 +49,7 @@
 
 #ifdef ENABLE_SERVER
 // https://github.com/nayarsystems/posix_tz_db/blob/master/zones.json
-#define NTP_SERVER "bevtime1.metrologie.at"
+#define NTP_SERVER "de.pool.ntp.org"
 #define TZ_INFO "CET-1CEST,M3.5.0,M10.5.0/3"
 #endif
 
