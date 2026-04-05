@@ -21,6 +21,7 @@
 #include "scheduler.h"
 
 #include "plugins/ArtNet.h"
+#include "plugins/AudioWavePlugin.h"
 #include "plugins/Blob.h"
 #include "plugins/BreakoutPlugin.h"
 #include "plugins/BubblesPlugin.h"
@@ -31,7 +32,10 @@
 #include "plugins/DrawPlugin.h"
 #include "plugins/FirefliesPlugin.h"
 #include "plugins/FireworkPlugin.h"
+#include "plugins/GameOfLifePlugin.h"
 #include "plugins/LinesPlugin.h"
+#include "plugins/MatrixRainPlugin.h"
+#include "plugins/MeteorShowerPlugin.h"
 #include "plugins/RainPlugin.h"
 #include "plugins/ScanlinesPlugin.h"
 #include "plugins/SnakePlugin.h"
@@ -43,11 +47,12 @@
 #include "plugins/WavePlugin.h"
 
 #ifdef ENABLE_SERVER
+#include "plugins/AnimationPlugin.h"
 #include "plugins/BigClockPlugin.h"
+#include "plugins/ClockPlugin.h"
+#include "plugins/PongClockPlugin.h"
+#include "plugins/WLClockPlugin.h"
 #include "plugins/WeatherPlugin.h"
-// #include "plugins/AnimationPlugin.h"
-// #include "plugins/ClockPlugin.h"
-#include "plugins/TransportPlugin.h"
 #endif
 
 #include "asyncwebserver.h"
@@ -273,21 +278,10 @@ void baseSetup()
   initWebServer();
 #endif
 
-  /*// pluginManager.addPlugin(new DrawPlugin());
-  // pluginManager.addPlugin(new BreakoutPlugin());
-  // pluginManager.addPlugin(new SnakePlugin());
-  // pluginManager.addPlugin(new BlobPlugin());
-  // pluginManager.addPlugin(new GameOfLifePlugin());
-  // Order of plugin IDs, starting from 1 (0 is reserved for no plugin):
-  // stars 1
-  // lines 2
-  // circle 3
-  // rain 4
-  // firework 5
-  // clock 6
-  // weather 7
-  // custom 8
-  */
+  pluginManager.addPlugin(new DrawPlugin());
+  pluginManager.addPlugin(new BreakoutPlugin());
+  pluginManager.addPlugin(new SnakePlugin());
+  pluginManager.addPlugin(new GameOfLifePlugin());
   pluginManager.addPlugin(new StarsPlugin());
   pluginManager.addPlugin(new LinesPlugin());
   pluginManager.addPlugin(new CirclePlugin());
@@ -309,16 +303,16 @@ void baseSetup()
 
 #ifdef ENABLE_SERVER
   pluginManager.addPlugin(new BigClockPlugin());
+  pluginManager.addPlugin(new ClockPlugin());
+  pluginManager.addPlugin(new PongClockPlugin());
+  pluginManager.addPlugin(new TickingClockPlugin());
   pluginManager.addPlugin(new WeatherPlugin());
-  pluginManager.addPlugin(new TransportPlugin());
-
-  // pluginManager.addPlugin(new ClockPlugin());
-  // pluginManager.addPlugin(new PongClockPlugin());
-  // pluginManager.addPlugin(new TickingClockPlugin());
-  // pluginManager.addPlugin(new AnimationPlugin());
-  // pluginManager.addPlugin(new DDPPlugin());
-  // pluginManager.addPlugin(new ArtNetPlugin());
+  pluginManager.addPlugin(new AnimationPlugin());
+  pluginManager.addPlugin(new DDPPlugin());
+  pluginManager.addPlugin(new ArtNetPlugin());
+  pluginManager.addPlugin(new WLClockPlugin());
 #endif
+  pluginManager.addPlugin(new AudioWavePlugin());
 
   Screen.clear();
   pluginManager.init();

@@ -40,6 +40,13 @@
 #define PIN_BUTTON 2
 #endif
 
+// Definitions for I2S microphone (INMP441-currently | MS6420 in the future)
+#define AUDIO_WAVE_PIN_WS 4  // WordSelect
+#define AUDIO_WAVE_PIN_SCK 5 // SerialClock
+#define AUDIO_WAVE_PIN_SD 6  // SerialData
+#define I2S_PORT I2S_NUM_0   // I2S port number
+//
+
 // disable if you do not want to use the internal storage
 // https://randomnerdtutorials.com/esp32-save-data-permanently-preferences/
 // timer1 on esp8266 is not compatible with flash file system reads
