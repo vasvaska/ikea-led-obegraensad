@@ -4,6 +4,7 @@
 
 // disable if you do not want to have online functionality
 #define ENABLE_SERVER
+#define ENABLE_STORAGE
 
 #ifdef ESP32
 #define PIN_ENABLE 2

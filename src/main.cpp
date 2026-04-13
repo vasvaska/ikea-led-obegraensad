@@ -53,9 +53,8 @@
 #include <PubSubClient.h>
 
 // MQTT Stuff
-// WiFiClientSecure wifiClientIO;
-// PubSubClient mqttClient(wifiClientIO);
-// Transport Stuff
+WiFiClientSecure wifiClientIO;
+PubSubClient mqttClient(wifiClientIO);
 
 volatile uint8_t mqtt_value = 0;
 
@@ -130,42 +129,42 @@ void connectToWiFi()
   lastConnectionAttempt = millis();
 }
 
-// void mqttCallback(char *topic, byte *payload, unsigned int length)
-// {
-//   // Payload is NOT null-terminated
-//   char value[8] = {0};
-//   memcpy(value, payload, min(length, sizeof(value) - 1));
+void mqttCallback(char *topic, byte *payload, unsigned int length)
+{
+  // Payload is NOT null-terminated
+  char value[8] = {0};
+  memcpy(value, payload, min(length, sizeof(value) - 1));
 
-//   // Convert to int (your 1 byte)
-//   mqtt_value = atoi(value);
-//   if (currentStatus != LOADING)
-//   {
-//     Scheduler.clearSchedule();
-//     pluginManager.setActivePluginById(mqtt_value);
-//   }
-// }
-// void connectMQTT()
-// {
-//   mqttClient.setServer(MQTT_server, MQTT_port);
-//   mqttClient.setCallback(mqttCallback);
+  // Convert to int (your 1 byte)
+  mqtt_value = atoi(value);
+  if (currentStatus != LOADING)
+  {
+    Scheduler.clearSchedule();
+    pluginManager.setActivePluginById(mqtt_value);
+  }
+}
+void connectMQTT()
+{
+  mqttClient.setServer(MQTT_server, MQTT_port);
+  mqttClient.setCallback(mqttCallback);
 
-//   while (!mqttClient.connected())
-//   {
-//     if (mqttClient.connect("esp32-client", // client ID (can be anything)
-//                            MQTT_username,  // MQTT username
-//                            MQTT_key        // MQTT password
-//                            ))
-//     {
+  while (!mqttClient.connected())
+  {
+    if (mqttClient.connect("esp32-client", // client ID (can be anything)
+                           MQTT_username,  // MQTT username
+                           MQTT_key        // MQTT password
+                           ))
+    {
 
-//       // Subscribe once connected
-//       mqttClient.subscribe(MQTT_topic);
-//     }
-//     else
-//     {
-//       Serial.println("mqttSetupFail");
-//     }
-//   }
-// }
+      // Subscribe once connected
+      mqttClient.subscribe(MQTT_topic);
+    }
+    else
+    {
+      Serial.println("mqttSetupFail");
+    }
+  }
+}
 
 void pressHandler(BfButton *btn, BfButton::press_pattern_t pattern)
 {
@@ -230,6 +229,7 @@ void baseSetup()
   // wave 9
   // bubbles 10
   // meteor shower 11
+  // audio wave 12
   */
 
   pluginManager.addPlugin(new StarsPlugin());
@@ -271,8 +271,8 @@ void setup()
 {
   delay(1000); // Short delay to allow for any serial monitor connection before starting WiFi and mDNS
   baseSetup();
-  // wifiClientIO.setCACert(adafruit_ca); // AdafruitIO CA setup for secure MQTT
-  // connectMQTT();
+  wifiClientIO.setCACert(adafruit_ca); // AdafruitIO CA setup for secure MQTT
+  connectMQTT();
   xTaskCreatePinnedToCore(screenDrawingTask,
                           "screenDrawingTask",
                           10000,
@@ -344,14 +344,13 @@ void loop()
       reconnectionBackoff = 5000;
     }
   }
+  // MQTT Loop
+  if (!mqttClient.connected())
+  {
+    connectMQTT();
+  }
+  mqttClient.loop();
 
-  // MQTT Loop stuff
-  // if (!mqttClient.connected())
-  // {
-  //   connectMQTT();
-  // }
-
-  // mqttClient.loop();
   taskCounter++;
   if (taskCounter > 16)
   {

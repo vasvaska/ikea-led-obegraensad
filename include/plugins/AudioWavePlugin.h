@@ -6,6 +6,7 @@
 #include "dsps_dotprod.h"   // esp-dsp: vectorised dot product
 #include "esp_heap_caps.h"
 #include "freertos/semphr.h"
+#include <Preferences.h>
 #include <math.h>
 
 // ─── INMP441 I2S pin config ────────────────────────────────────────────────
@@ -49,6 +50,7 @@ public:
   void websocketHook(JsonDocument& request) override;
 
 private:
+  Preferences storage;
   // ── I2S (new channel-based API) ───────────────────────────────────────
   i2s_chan_handle_t rxChan_ = nullptr; // null when plugin is inactive
   bool i2sReady_ = false;
