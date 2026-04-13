@@ -4,6 +4,7 @@
 
 // disable if you do not want to have online functionality
 #define ENABLE_SERVER
+#define ENABLE_STORAGE
 
 // The ESP32 variants keep their SPI flash on different pins, so the generic
 // assignment further down is not usable everywhere. On the C3 the flash sits

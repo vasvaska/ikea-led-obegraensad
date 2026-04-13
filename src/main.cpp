@@ -65,9 +65,8 @@
 #include <PubSubClient.h>
 
 // MQTT Stuff
-WiFiClientSecure wifiClient;
-PubSubClient mqttClient(wifiClient);
-// Transport Stuff
+WiFiClientSecure wifiClientIO;
+PubSubClient mqttClient(wifiClientIO);
 
 const char *ROOT_CA = R"EOF(
 -----BEGIN CERTIFICATE-----
@@ -210,7 +209,6 @@ void connectMQTT()
                            MQTT_key        // MQTT password
                            ))
     {
-
       // Subscribe once connected
       mqttClient.subscribe(MQTT_topic);
     }
@@ -219,11 +217,6 @@ void connectMQTT()
       Serial.println("mqttSetupFail");
     }
   }
-}
-void setupTLS()
-{
-  wifiClient.setInsecure(); // Skip CA validation
-  // wifiClient.setCACert(ROOT_CA);
 }
 void pressHandler(BfButton *btn, BfButton::press_pattern_t pattern)
 {
@@ -337,7 +330,7 @@ void screenDrawingTask(void *parameter)
 void setup()
 {
   baseSetup();
-  setupTLS();
+  wifiClientIO.setCACert(adafruit_ca); // AdafruitIO CA setup for secure MQTT
   connectMQTT();
   xTaskCreatePinnedToCore(screenDrawingTask,
                           "screenDrawingTask",
@@ -410,14 +403,13 @@ void loop()
       reconnectionBackoff = 5000;
     }
   }
-
-  // MQTT Loop stuff
+  // MQTT Loop
   if (!mqttClient.connected())
   {
     connectMQTT();
   }
   mqttClient.loop();
-  //
+
   taskCounter++;
   if (taskCounter > 16)
   {

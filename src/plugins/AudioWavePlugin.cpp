@@ -21,6 +21,13 @@ void AudioWavePlugin::setup()
   memset(history_, 0, sizeof(history_));
   smoothedRMS_ = 0.0f;
   peakRMS_ = 0.01f;
+#ifdef ENABLE_STORAGE
+  storage.begin("led-wall");
+  gain_ = storage.getFloat("gain", gain_);
+  noiseFloor_ = storage.getFloat("noiseFloor", noiseFloor_);
+  gradient_ = storage.getFloat("gradient", gradient_);
+  storage.end();
+#endif
   setupI2S_();
   mutex_ = xSemaphoreCreateMutex();
 }
@@ -127,6 +134,13 @@ void AudioWavePlugin::websocketHook(JsonDocument& request)
       gradient_ = v;
     }
   }
+#ifdef ENABLE_STORAGE
+  storage.begin("led-wall");
+  storage.putFloat("gain", gain_);
+  storage.putFloat("noiseFloor", noiseFloor_);
+  storage.putFloat("gradient", gradient_);
+  storage.end();
+#endif
 }
 
 // ─── I2S setup / teardown (new channel-based API) ─────────────────────────
@@ -336,7 +350,7 @@ uint8_t AudioWavePlugin::pixelBrightness_(int dist, float normAmp)
 
   // gradient_ = 0 → pure on/off
   if (gradient_ < 0.01f)
-    return 255;
+    return MAX_BRIGHTNESS;
 
   // Normalised position: 0.0 (brightest) → 1.0 (dimmest)
   float t = (float)dist / (float)(S - 1);
