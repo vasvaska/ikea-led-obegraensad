@@ -18,6 +18,8 @@ export const LedMatrix: Component<Props> = (props) => {
   let currentDrawValue = 255;
 
   const MATRIX_SIZE = 16;
+  const PREVIEW_EXPOSURE = 3.2;
+  const PREVIEW_BLACK_LIFT = 28;
   const LED_COLORS = {
     OFF: "#000000",
     BACKGROUND: "#111111",
@@ -30,7 +32,16 @@ export const LedMatrix: Component<Props> = (props) => {
     if (ledBrightness <= 0) return LED_COLORS.OFF;
 
     const brightnessFactor = props.brightness / props.maxBrightness;
-    const intensity = Math.round(Math.min(255, Math.max(0, ledBrightness * brightnessFactor)));
+    const physicalIntensity = ledBrightness * brightnessFactor;
+    if (physicalIntensity <= 0) return LED_COLORS.OFF;
+
+    // The lamp is often run at a very low global brightness, where an exact
+    // simulation is nearly invisible on an ordinary monitor. Deliberately
+    // overexpose the preview so dim structure remains readable without
+    // changing the brightness sent to the physical display.
+    const intensity = Math.round(
+      Math.min(255, PREVIEW_BLACK_LIFT + physicalIntensity * PREVIEW_EXPOSURE),
+    );
     return `rgb(${intensity}, ${intensity}, ${intensity})`;
   };
 
