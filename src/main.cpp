@@ -21,40 +21,20 @@
 #include "local_config.h"
 #include "scheduler.h"
 
-#include "plugins/ArtNet.h"
 #if defined(ENABLE_AUDIO_WAVE) && ENABLE_AUDIO_WAVE
 #include "plugins/AudioWavePlugin.h"
 #endif
 #include "plugins/Blob.h"
-#include "plugins/BreakoutPlugin.h"
 #include "plugins/BubblesPlugin.h"
-#include "plugins/CheckerboardPlugin.h"
 #include "plugins/CirclePlugin.h"
-#include "plugins/CometPlugin.h"
-#include "plugins/DDPPlugin.h"
-#include "plugins/DrawPlugin.h"
-#include "plugins/FirefliesPlugin.h"
 #include "plugins/FireworkPlugin.h"
-#include "plugins/GameOfLifePlugin.h"
 #include "plugins/LinesPlugin.h"
 #include "plugins/MatrixRainPlugin.h"
 #include "plugins/MeteorShowerPlugin.h"
-#include "plugins/RadarPlugin.h"
-#include "plugins/RainPlugin.h"
-#include "plugins/ScanlinesPlugin.h"
-#include "plugins/SnakePlugin.h"
-#include "plugins/SparkleFieldPlugin.h"
-#include "plugins/SpiralPlugin.h"
 #include "plugins/StarsPlugin.h"
-#include "plugins/TickingClockPlugin.h"
-#include "plugins/WaveBarsPlugin.h"
 #include "plugins/WavePlugin.h"
 
 #ifdef ENABLE_SERVER
-#include "plugins/AnimationPlugin.h"
-#include "plugins/BigClockPlugin.h"
-#include "plugins/ClockPlugin.h"
-#include "plugins/PongClockPlugin.h"
 #if ENABLE_WL_CLOCK
 #include "plugins/WLClockPlugin.h"
 #endif
@@ -326,42 +306,25 @@ void baseSetup()
   initWebServer();
 #endif
 
-  pluginManager.addPlugin(new DrawPlugin());
-  pluginManager.addPlugin(new BreakoutPlugin());
-  pluginManager.addPlugin(new SnakePlugin());
-  pluginManager.addPlugin(new GameOfLifePlugin());
+  // Keep this customized registry in its historical order. Plugin IDs are
+  // persisted by the scheduler and active-plugin storage, so reordering this
+  // list silently changes the user's saved selections.
   pluginManager.addPlugin(new StarsPlugin());
   pluginManager.addPlugin(new LinesPlugin());
   pluginManager.addPlugin(new CirclePlugin());
-  pluginManager.addPlugin(new RainPlugin());
   pluginManager.addPlugin(new MatrixRainPlugin());
   pluginManager.addPlugin(new FireworkPlugin());
-  pluginManager.addPlugin(new BlobPlugin());
-  pluginManager.addPlugin(new SpiralPlugin());
-  pluginManager.addPlugin(new WavePlugin());
-  pluginManager.addPlugin(new CheckerboardPlugin());
-  pluginManager.addPlugin(new RadarPlugin());
-  pluginManager.addPlugin(new BubblesPlugin());
-  pluginManager.addPlugin(new CometPlugin());
-  pluginManager.addPlugin(new FirefliesPlugin());
-  pluginManager.addPlugin(new MeteorShowerPlugin());
-  pluginManager.addPlugin(new ScanlinesPlugin());
-  pluginManager.addPlugin(new SparkleFieldPlugin());
-  pluginManager.addPlugin(new WaveBarsPlugin());
 
 #ifdef ENABLE_SERVER
-  pluginManager.addPlugin(new BigClockPlugin());
-  pluginManager.addPlugin(new ClockPlugin());
-  pluginManager.addPlugin(new PongClockPlugin());
-  pluginManager.addPlugin(new TickingClockPlugin());
-  pluginManager.addPlugin(new WeatherPlugin());
-  pluginManager.addPlugin(new AnimationPlugin());
-  pluginManager.addPlugin(new DDPPlugin());
-  pluginManager.addPlugin(new ArtNetPlugin());
 #if ENABLE_WL_CLOCK
   pluginManager.addPlugin(new WLClockPlugin());
 #endif
+  pluginManager.addPlugin(new WeatherPlugin());
 #endif
+  pluginManager.addPlugin(new BlobPlugin());
+  pluginManager.addPlugin(new WavePlugin());
+  pluginManager.addPlugin(new BubblesPlugin());
+  pluginManager.addPlugin(new MeteorShowerPlugin());
 #if defined(ENABLE_AUDIO_WAVE) && ENABLE_AUDIO_WAVE
   pluginManager.addPlugin(new AudioWavePlugin());
 #endif
