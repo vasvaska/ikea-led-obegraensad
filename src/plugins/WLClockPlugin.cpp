@@ -1,10 +1,11 @@
 #include "plugins/WLClockPlugin.h"
+
+#if defined(ESP32) && ENABLE_WL_CLOCK
+
 #include "local_config.h"
 #include <ArduinoJson.h>
 #include <HTTPClient.h>
 #include <WiFi.h>
-
-#if defined(ESP32) && ENABLE_WL_CLOCK
 
 void WLClockPlugin::setup()
 {

@@ -10,17 +10,20 @@ void LinesPlugin::loop()
   if (!timer.isReady(200))
     return;
 
-  std::vector<int> bits = Screen.readBytes(this->frames[this->count]);
   for (int row = 0; row < ROWS; row++)
   {
-    for (int col = 0; col < bits.size(); col++)
+    for (uint8_t byteIndex = 0; byteIndex < 2; byteIndex++)
     {
-      Screen.setPixel(col, row, bits[col]);
+      for (int8_t bit = 7; bit >= 0; bit--)
+      {
+        const uint8_t col = byteIndex * 8 + (7 - bit);
+        Screen.setPixel(col, row, (frames[count][byteIndex] >> bit) & 1U);
+      }
     }
   }
 
   this->count++;
-  if (this->count >= 4)
+  if (this->count >= sizeof(frames) / sizeof(frames[0]))
   {
     this->count = 0;
   }

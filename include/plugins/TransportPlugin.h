@@ -1,14 +1,11 @@
 #pragma once
-#ifdef ESP32
-#include <HTTPClient.h>
-#include <WiFiClientSecure.h>
-#endif
-#ifdef ESP8266
-#include <ESP8266HTTPClient.h>
-#include <ESP8266WiFi.h>
-#endif
+
+#if defined(ESP32)
+
 #include "PluginManager.h"
 #include <ArduinoJson.h>
+#include <HTTPClient.h>
+#include <WiFiClientSecure.h>
 
 class TransportPlugin : public Plugin
 {
@@ -22,9 +19,6 @@ private:
   HTTPClient http;
 #ifdef ESP32
   WiFiClientSecure *secureClient = nullptr;
-  #endif
-#ifdef ESP8266
-  WiFiClient wiFiClient;
 #endif
 
 public:
@@ -47,3 +41,5 @@ public:
 private:
   void fetchDepartures();
 };
+
+#endif

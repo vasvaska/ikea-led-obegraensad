@@ -13,13 +13,19 @@
 
 #include "secrets.h"
 
-#if HAS_LOCAL_VAS_CONFIG
+#if HAS_LOCAL_VAS_CONFIG && defined(ESP32)
 #define ENABLE_MQTT 1
-#define ENABLE_WL_CLOCK 1
 #else
 #define ENABLE_MQTT 0
-#define ENABLE_WL_CLOCK 0
+#endif
 
+#if HAS_LOCAL_VAS_CONFIG && defined(ESP32)
+#define ENABLE_WL_CLOCK 1
+#else
+#define ENABLE_WL_CLOCK 0
+#endif
+
+#if !HAS_LOCAL_VAS_CONFIG
 #define MQTT_server ""
 #define MQTT_topic ""
 #define MQTT_username ""

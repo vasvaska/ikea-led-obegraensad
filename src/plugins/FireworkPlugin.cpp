@@ -10,7 +10,11 @@ void FireworkPlugin::drawExplosion(int x, int y, int maxRadius, int brightness)
       if (distance <= maxRadius)
       {
         Screen.setPixel(i, j, 1, brightness);
+#ifdef ESP32
         vTaskDelay(1);
+#else
+        yield();
+#endif
       }
     }
   }
@@ -24,7 +28,7 @@ void FireworkPlugin::explode(int x, int y)
   {
     drawExplosion(x, y, radius, 255);
 #ifdef ESP32
-    vTaskDelay(pdMS_TO_TICKS(explosionDelay+5));
+    vTaskDelay(pdMS_TO_TICKS(explosionDelay + 5));
 #else
     delay(explosionDelay);
 #endif
@@ -34,7 +38,7 @@ void FireworkPlugin::explode(int x, int y)
   {
     drawExplosion(x, y, maxRadius, brightness);
 #ifdef ESP32
-    vTaskDelay(pdMS_TO_TICKS(fadeDelay+5));
+    vTaskDelay(pdMS_TO_TICKS(fadeDelay + 5));
 #else
     delay(fadeDelay);
 #endif
@@ -44,15 +48,25 @@ void FireworkPlugin::explode(int x, int y)
 void FireworkPlugin::setup()
 {
   Screen.clear();
-  vTaskDelay(10);
+  resetRocket();
+  previousMillis = millis();
+#ifdef ESP32
+  vTaskDelay(pdMS_TO_TICKS(10));
+#else
+  delay(10);
+#endif
+}
+
+void FireworkPlugin::resetRocket()
+{
+  rocketY = ROWS - 1;
+  rocketX = random(0, COLS);
+  rocketTargetY = random(1, ROWS / 2);
+  rocketLaunched = false;
 }
 
 void FireworkPlugin::loop()
 {
-  static int rocketY = 16;
-  static int rocketX = 0;
-  static bool rocketLaunched = false;
-
   unsigned long currentMillis = millis();
 
   if (!rocketLaunched)
@@ -64,7 +78,7 @@ void FireworkPlugin::loop()
       Screen.setPixel(rocketX, rocketY, 1, 255);
       rocketY--;
 
-      if (rocketY < random(8))
+      if (rocketY <= rocketTargetY)
       {
         rocketLaunched = true;
         explode(rocketX, rocketY);
@@ -75,9 +89,7 @@ void FireworkPlugin::loop()
   {
     if (currentMillis - previousMillis >= explosionDuration)
     {
-      rocketY = 16;
-      rocketX = random(16);
-      rocketLaunched = false;
+      resetRocket();
       previousMillis = currentMillis;
     }
   }

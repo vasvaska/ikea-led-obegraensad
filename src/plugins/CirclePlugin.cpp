@@ -10,15 +10,17 @@ void CirclePlugin::loop()
   if (!timer.isReady(200))
     return;
 
-  std::vector<int> bits = Screen.readBytes(this->frames[this->circleStep]);
-
-  for (int i = 0; i < bits.size(); i++)
+  uint16_t pixelIndex = 0;
+  for (uint8_t byteIndex = 0; byteIndex < 32; byteIndex++)
   {
-    Screen.setPixelAtIndex(i, bits[i]);
+    for (int8_t bit = 7; bit >= 0; bit--)
+    {
+      Screen.setPixelAtIndex(pixelIndex++, (frames[circleStep][byteIndex] >> bit) & 1U);
+    }
   }
 
   this->circleStep++;
-  if (this->circleStep > 14)
+  if (this->circleStep >= sizeof(frames) / sizeof(frames[0]))
   {
     this->circleStep = 7;
   }
