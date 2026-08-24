@@ -68,6 +68,10 @@
 // MQTT Stuff
 WiFiClientSecure wifiClientIO;
 PubSubClient mqttClient(wifiClientIO);
+char mqttClientId[40] = {0};
+unsigned long lastMqttConnectionAttempt = 0;
+unsigned long mqttReconnectionBackoff = 5000;
+const unsigned long maxMqttReconnectionBackoff = 300000;
 
 const char *ROOT_CA = R"EOF(
 -----BEGIN CERTIFICATE-----
@@ -186,37 +190,78 @@ void connectToWiFi()
 
 void mqttCallback(char *topic, byte *payload, unsigned int length)
 {
+  (void)topic;
+
   // Payload is NOT null-terminated
   char value[8] = {0};
   memcpy(value, payload, min(length, sizeof(value) - 1));
 
-  // Convert to int (your 1 byte)
-  mqtt_value = atoi(value);
-  if (currentStatus != LOADING)
+  char *end = nullptr;
+  const long requestedPlugin = strtol(value, &end, 10);
+  if (end == value || *end != '\0' || requestedPlugin < 1 ||
+      requestedPlugin > static_cast<long>(pluginManager.getNumPlugins()))
+  {
+    Serial.printf("[MQTT] Ignoring invalid plugin id: %s\n", value);
+    return;
+  }
+
+  mqtt_value = static_cast<uint8_t>(requestedPlugin);
+  if (currentStatus == NONE)
   {
     Scheduler.clearSchedule();
     pluginManager.setActivePluginById(mqtt_value);
+#ifdef ENABLE_SERVER
+    sendInfo();
+#endif
   }
 }
-void connectMQTT()
+
+void configureMQTT()
 {
   mqttClient.setServer(MQTT_server, MQTT_port);
   mqttClient.setCallback(mqttCallback);
+  mqttClient.setSocketTimeout(5);
 
-  while (!mqttClient.connected())
+#ifdef ESP32
+  const uint16_t chipId = static_cast<uint16_t>(ESP.getEfuseMac());
+#else
+  const uint16_t chipId = static_cast<uint16_t>(ESP.getChipId());
+#endif
+  snprintf(mqttClientId, sizeof(mqttClientId), "%s-%04X", WIFI_HOSTNAME, chipId);
+}
+
+void maintainMQTT()
+{
+  if (WiFi.status() != WL_CONNECTED)
   {
-    if (mqttClient.connect("esp32-client", // client ID (can be anything)
-                           MQTT_username,  // MQTT username
-                           MQTT_key        // MQTT password
-                           ))
-    {
-      // Subscribe once connected
-      mqttClient.subscribe(MQTT_topic);
-    }
-    else
-    {
-      Serial.println("mqttSetupFail");
-    }
+    return;
+  }
+
+  if (mqttClient.connected())
+  {
+    mqttClient.loop();
+    return;
+  }
+
+  const unsigned long now = millis();
+  if (now - lastMqttConnectionAttempt < mqttReconnectionBackoff)
+  {
+    return;
+  }
+
+  lastMqttConnectionAttempt = now;
+  Serial.printf("[MQTT] Connecting as %s...\n", mqttClientId);
+
+  if (mqttClient.connect(mqttClientId, MQTT_username, MQTT_key))
+  {
+    mqttClient.subscribe(MQTT_topic);
+    mqttReconnectionBackoff = 5000;
+    Serial.println("[MQTT] Connected");
+  }
+  else
+  {
+    Serial.printf("[MQTT] Connection failed, state=%d\n", mqttClient.state());
+    mqttReconnectionBackoff = min(mqttReconnectionBackoff * 2, maxMqttReconnectionBackoff);
   }
 }
 void pressHandler(BfButton *btn, BfButton::press_pattern_t pattern)
@@ -332,7 +377,8 @@ void setup()
 {
   baseSetup();
   wifiClientIO.setCACert(adafruit_ca); // AdafruitIO CA setup for secure MQTT
-  connectMQTT();
+  wifiClientIO.setHandshakeTimeout(5);
+  configureMQTT();
   xTaskCreatePinnedToCore(screenDrawingTask,
                           "screenDrawingTask",
                           10000,
@@ -404,12 +450,7 @@ void loop()
       reconnectionBackoff = 5000;
     }
   }
-  // MQTT Loop
-  if (!mqttClient.connected())
-  {
-    connectMQTT();
-  }
-  mqttClient.loop();
+  maintainMQTT();
 
   taskCounter++;
   if (taskCounter > 16)
