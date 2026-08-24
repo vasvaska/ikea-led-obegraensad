@@ -5,19 +5,32 @@
 class FireworkPlugin : public Plugin
 {
 private:
+  enum class State : uint8_t
+  {
+    Launch,
+    Expand,
+    Fade,
+    Pause
+  };
+
   unsigned long previousMillis = 0;
-  static constexpr unsigned long explosionDelay = 60;
-  static constexpr unsigned long fadeDelay = 24;
-  static constexpr unsigned long rocketDelay = 60;
-  static constexpr unsigned long explosionDuration = 500;
+  static constexpr unsigned long kExpansionFrameMs = 65;
+  static constexpr unsigned long kFadeFrameMs = 29;
+  static constexpr unsigned long kRocketFrameMs = 60;
+  static constexpr unsigned long kPauseMs = 500;
+  State state = State::Launch;
   int rocketY = ROWS - 1;
   int rocketX = 0;
   int rocketTargetY = 0;
-  bool rocketLaunched = false;
+  int explosionX = 0;
+  int explosionY = 0;
+  uint8_t explosionRadius = 1;
+  uint8_t maxExplosionRadius = 3;
+  uint8_t explosionBrightness = 255;
 
   void drawExplosion(int x, int y, int maxRadius, int brightness);
-  void explode(int x, int y);
   void resetRocket();
+  bool frameReady(unsigned long currentMillis, unsigned long interval);
 
 public:
   void setup() override;

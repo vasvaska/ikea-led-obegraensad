@@ -2,47 +2,30 @@
 
 void FireworkPlugin::drawExplosion(int x, int y, int maxRadius, int brightness)
 {
-  for (int i = 0; i < 16; i++)
+  const int radiusSquared = maxRadius * maxRadius;
+  for (int i = 0; i < COLS; i++)
   {
-    for (int j = 0; j < 16; j++)
+    for (int j = 0; j < ROWS; j++)
     {
-      int distance = round(sqrt(pow(i - x, 2) + pow(j - y, 2)));
-      if (distance <= maxRadius)
+      const int dx = i - x;
+      const int dy = j - y;
+      if (dx * dx + dy * dy <= radiusSquared)
       {
         Screen.setPixel(i, j, 1, brightness);
-#ifdef ESP32
-        vTaskDelay(1);
-#else
-        yield();
-#endif
       }
     }
   }
 }
 
-void FireworkPlugin::explode(int x, int y)
+bool FireworkPlugin::frameReady(unsigned long currentMillis, unsigned long interval)
 {
-  int maxRadius = random(3, 6);
-
-  for (int radius = 1; radius <= maxRadius; radius++)
+  if (currentMillis - previousMillis < interval)
   {
-    drawExplosion(x, y, radius, 255);
-#ifdef ESP32
-    vTaskDelay(pdMS_TO_TICKS(explosionDelay + 5));
-#else
-    delay(explosionDelay);
-#endif
+    return false;
   }
 
-  for (int brightness = 248; brightness >= 0; brightness -= 8)
-  {
-    drawExplosion(x, y, maxRadius, brightness);
-#ifdef ESP32
-    vTaskDelay(pdMS_TO_TICKS(fadeDelay + 5));
-#else
-    delay(fadeDelay);
-#endif
-  }
+  previousMillis = currentMillis;
+  return true;
 }
 
 void FireworkPlugin::setup()
@@ -62,36 +45,76 @@ void FireworkPlugin::resetRocket()
   rocketY = ROWS - 1;
   rocketX = random(0, COLS);
   rocketTargetY = random(1, ROWS / 2);
-  rocketLaunched = false;
+  state = State::Launch;
 }
 
 void FireworkPlugin::loop()
 {
-  unsigned long currentMillis = millis();
+  const unsigned long currentMillis = millis();
 
-  if (!rocketLaunched)
+  switch (state)
   {
-    if (currentMillis - previousMillis >= rocketDelay)
+  case State::Launch:
+    if (frameReady(currentMillis, kRocketFrameMs))
     {
-      previousMillis = currentMillis;
       Screen.clear();
       Screen.setPixel(rocketX, rocketY, 1, 255);
-      rocketY--;
-
       if (rocketY <= rocketTargetY)
       {
-        rocketLaunched = true;
-        explode(rocketX, rocketY);
+        explosionX = rocketX;
+        explosionY = rocketY;
+        explosionRadius = 1;
+        maxExplosionRadius = static_cast<uint8_t>(random(3, 6));
+        explosionBrightness = 255;
+        state = State::Expand;
+      }
+      else
+      {
+        rocketY--;
       }
     }
-  }
-  else
-  {
-    if (currentMillis - previousMillis >= explosionDuration)
+    break;
+
+  case State::Expand:
+    if (frameReady(currentMillis, kExpansionFrameMs))
+    {
+      Screen.clear();
+      drawExplosion(explosionX, explosionY, explosionRadius, explosionBrightness);
+      if (explosionRadius >= maxExplosionRadius)
+      {
+        explosionBrightness = 248;
+        state = State::Fade;
+      }
+      else
+      {
+        explosionRadius++;
+      }
+    }
+    break;
+
+  case State::Fade:
+    if (frameReady(currentMillis, kFadeFrameMs))
+    {
+      Screen.clear();
+      drawExplosion(explosionX, explosionY, maxExplosionRadius, explosionBrightness);
+      if (explosionBrightness <= 8)
+      {
+        Screen.clear();
+        state = State::Pause;
+      }
+      else
+      {
+        explosionBrightness -= 8;
+      }
+    }
+    break;
+
+  case State::Pause:
+    if (frameReady(currentMillis, kPauseMs))
     {
       resetRocket();
-      previousMillis = currentMillis;
     }
+    break;
   }
 }
 
