@@ -2,17 +2,30 @@
 
 void MeteorShowerPlugin::resetMeteor(Meteor &meteor)
 {
-  // Start above the panel, choosing x so the 45-degree path is guaranteed to
-  // cross the top row. Integer coordinates keep every trail exactly collinear
-  // instead of accumulating rounded fractional slopes into zigzags.
+  // Alternate between the two entry edges so diagonals cover the whole panel,
+  // including paths that begin below the top-left-to-bottom-right diagonal.
+  // Integer coordinates keep every trail exactly collinear and prevent the
+  // old rounded-slope zigzag from returning during long runs.
   const int8_t lead = static_cast<int8_t>(random(1, 9));
-  meteor.y = -lead;
-  meteor.x = static_cast<int8_t>(random(-lead, COLS - lead));
+  if (nextSpawnFromTop)
+  {
+    const int8_t entryX = static_cast<int8_t>(random(0, COLS));
+    meteor.x = entryX - lead;
+    meteor.y = -lead;
+  }
+  else
+  {
+    const int8_t entryY = static_cast<int8_t>(random(0, ROWS));
+    meteor.x = -lead;
+    meteor.y = entryY - lead;
+  }
+  nextSpawnFromTop = !nextSpawnFromTop;
 }
 
 void MeteorShowerPlugin::setup()
 {
   Screen.clear();
+  nextSpawnFromTop = true;
   for (uint8_t i = 0; i < kMeteorCount; i++)
   {
     resetMeteor(meteors[i]);

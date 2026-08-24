@@ -16,6 +16,7 @@ private:
   static constexpr uint8_t kMeteorCount = 6;
   static constexpr uint8_t kTrailLength = 4;
   Meteor meteors[kMeteorCount];
+  bool nextSpawnFromTop = true;
 
   void resetMeteor(Meteor &meteor);
 
