@@ -9,23 +9,23 @@ Turn your OBEGRÄNSAD LED Wall Lamp into a live drawing canvas and more!
 
 This work is a fork of ![ph1p/ikea-led-obergraensad](https://github.com/ph1p/ikea-led-obegraensad).
 
-Changes implemented: 
+Changes implemented:
 1) Addition of mDNS. -> no more IP-address guessing, remembering, router-level parking, etc.. The device is now
    accessable @ "\<mylamp\>.local" within the local network.
 2) AudioWavePlugin - > Realtime sound visualisation using an I2S microphone (INMP441) and some light DSP. Demo below, sound on.
 
 https://github.com/user-attachments/assets/46222c16-51b4-4458-968d-b1127fec356d
 
-3) Modified BigClockPlugin to pull and display public transport data. 
+3) Modified BigClockPlugin to pull and display public transport data.
 4) Amazon Alexa integration via Adafruit.IO MQTT-broker and an Amazon development python lambda-function (not in repo & currently disabled for testing)
 5) TSL Certificate check (not thouroughly tested.)
 
-My setup uses an XIAO ESP32-S3 in combination with an INMP441 microphone. Both of which are in the box, and the back panel is 
-mounted via double-sided tape. 
-If you do want to implement the AudioWavePlugin unctionality, you will have to adapt the noise floor and amplification to your 
+My setup uses an XIAO ESP32-S3 in combination with an INMP441 microphone. Both of which are in the box, and the back panel is
+mounted via double-sided tape.
+If you do want to implement the AudioWavePlugin unctionality, you will have to adapt the noise floor and amplification to your
 circumstances. These values are also adjustable via the WebGUI.
 
-### Schematic/Wiring Diagram: 
+### Schematic/Wiring Diagram:
 <img width="500" alt="AudioWavePlugin_Schematic" src="https://github.com/user-attachments/assets/01426889-4912-4d27-8101-cacff999456c" />
 
 
@@ -119,7 +119,7 @@ This software is designed for ESP32 Dev Boards but can work with other Arduino b
 
 - ESP32 Dev Board (recommended)
 - TTGO LoRa32 V2.1 (T3_V1.6.1)
-- ESP8266 (with limitations: per-pixel brightness only works when storage and global brightness are disabled)
+- ESP8266, e.g. NodeMCUv2 or Wemos D1 mini (with limitations: per-pixel brightness only works when storage and global brightness are disabled)
 
 <img src="https://user-images.githubusercontent.com/15351728/200148521-86d0f9e6-2c41-4707-b2d9-8aa24a0e440e.jpg" width="60%" />
 
@@ -146,16 +146,16 @@ Inside you'll find 4 identical plates with 64 LEDs each (in 4 fields). Focus on 
 
 Connect the pins as shown below. Remember to configure them in `include/constants.h` according to your board.
 
-|       LCD        | ESP32  | TTGO LoRa32 | NodeMCUv2 | Lolin D32 (Pro) | Xiao ESP32S3 |
-| :--------------: | :----: | :---------: | :-------: | :-------------: | :----------: |
-|       GND        |  GND   |     GND     |    GND    |       GND       |     GND      |
-|       VCC        |   5V   |     5V      |    VIN    |       USB       |     VUSB     |
-| EN (PIN_ENABLE)  | GPIO26 |    IO22     | GPIO16 D0 |     GPIO26      |  D4 (GPIO5)  |
-|  IN (PIN_DATA)   | GPIO27 |    IO23     | GPIO13 D7 |     GPIO27      |  D10 (MOSI)  |
-| CLK (PIN_CLOCK)  | GPIO14 |    IO02     | GPIO14 D5 |     GPIO14      |   D8 (SCK)   |
-| CLA (PIN_LATCH)  | GPIO12 |    IO15     | GPIO0 D3  |     GPIO12      |  D5 (GPIO6)  |
-|  BUTTON one end  | GPIO16 |    IO21     | GPIO2 D4  |     GPIO25      |  D3 (GPIO4)  |
-| BUTTON other end |  GND   |     GND     |    GND    |       GND       |     GND      |
+|       LCD        | ESP32  | ESP32-C3 | TTGO LoRa32 | NodeMCUv2 | Wemos D1 mini | Lolin D32 (Pro) | Xiao ESP32S3 |
+| :--------------: | :----: | :------: | :---------: | :-------: | :-----------: | :-------------: | :----------: |
+|       GND        |  GND   |   GND    |     GND     |    GND    |      GND      |       GND       |     GND      |
+|       VCC        |   5V   |    5V    |     5V      |    VIN    |       5V      |       USB       |     VUSB     |
+| EN (PIN_ENABLE)  | GPIO26 |  GPIO3   |    IO22     | GPIO16 D0 |   GPIO16 D0   |     GPIO26      |  D4 (GPIO5)  |
+|  IN (PIN_DATA)   | GPIO27 |  GPIO4   |    IO23     | GPIO13 D7 |   GPIO13 D7   |     GPIO27      |  D10 (MOSI)  |
+| CLK (PIN_CLOCK)  | GPIO14 |  GPIO5   |    IO02     | GPIO14 D5 |   GPIO14 D5   |     GPIO14      |   D8 (SCK)   |
+| CLA (PIN_LATCH)  | GPIO12 |  GPIO6   |    IO15     | GPIO0 D3  |    GPIO0 D3   |     GPIO12      |  D5 (GPIO6)  |
+|  BUTTON one end  | GPIO16 |  GPIO7   |    IO21     | GPIO2 D4  |    GPIO2 D4   |     GPIO25      |  D3 (GPIO4)  |
+| BUTTON other end |  GND   |   GND    |     GND     |    GND    |      GND      |       GND       |     GND      |
 
 <img src="https://user-images.githubusercontent.com/86414213/205999001-6213fc4f-be2f-4305-a17a-44fdc9349069.jpg" width="60%" />
 
