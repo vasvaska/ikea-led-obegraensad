@@ -1,6 +1,11 @@
 #include "plugins/WeatherPlugin.h"
 #include "config.h"
 
+namespace
+{
+constexpr unsigned long kWeatherUpdateIntervalMs = 1000UL * 60 * 30;
+}
+
 // https://github.com/chubin/wttr.in/blob/master/share/translations/en.txt
 #ifdef ESP32
 #include <WiFi.h>
@@ -23,8 +28,7 @@ void WeatherPlugin::setup()
 #endif
 
   // If we have cached data and it's still fresh (< 30 minutes old), redraw it
-  if (hasCachedData && lastUpdate > 0 && millis() >= lastUpdate &&
-      millis() - lastUpdate < (1000UL * 60 * 30))
+  if (hasCachedData && lastUpdate > 0 && millis() - lastUpdate < kWeatherUpdateIntervalMs)
   {
     Serial.println("Using cached weather data");
     drawWeather();
@@ -48,7 +52,7 @@ void WeatherPlugin::setup()
 
 void WeatherPlugin::loop()
 {
-  if (this->lastUpdate == 0 || millis() >= this->lastUpdate + (1000 * 60 * 30))
+  if (this->lastUpdate == 0 || millis() - this->lastUpdate >= kWeatherUpdateIntervalMs)
   {
     this->update();
     this->lastUpdate = millis();
@@ -68,7 +72,7 @@ void WeatherPlugin::update()
   String weatherLocation = config.getWeatherLocation();
   Serial.print("[WeatherPlugin] Fetching weather for configured city: ");
   Serial.println(weatherLocation);
-  
+
   String weatherApiString = "https://wttr.in/" + weatherLocation + "?format=j2&lang=en";
   Serial.print("[WeatherPlugin] API request: ");
   Serial.println(weatherApiString);
@@ -194,6 +198,14 @@ void WeatherPlugin::update()
 void WeatherPlugin::teardown()
 {
   http.end();
+#ifdef ESP32
+  if (secureClient != nullptr)
+  {
+    secureClient->stop();
+    delete secureClient;
+    secureClient = nullptr;
+  }
+#endif
 }
 
 void WeatherPlugin::drawWeather()

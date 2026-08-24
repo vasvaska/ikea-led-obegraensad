@@ -147,6 +147,10 @@ void handleGetInfo(AsyncWebServerRequest *request)
   jsonDocument["rssi"] = WiFi.RSSI();
   jsonDocument["uptime"] = millis() / 1000;
   jsonDocument["freeHeap"] = ESP.getFreeHeap();
+#ifdef ESP32
+  jsonDocument["minFreeHeap"] = ESP.getMinFreeHeap();
+  jsonDocument["maxAllocHeap"] = ESP.getMaxAllocHeap();
+#endif
   jsonDocument["ipAddress"] = WiFi.localIP().toString();
   jsonDocument["macAddress"] = WiFi.macAddress();
 
@@ -242,7 +246,8 @@ void handleClearStorage(AsyncWebServerRequest *request)
 void handleGetConfig(AsyncWebServerRequest *request)
 {
   Serial.println("[WebHandler] GET /api/config");
-  try {
+  try
+  {
     String json = config.toJson();
     Serial.println("[WebHandler] ============================================");
     Serial.println("[WebHandler] Current Configuration:");
@@ -256,7 +261,9 @@ void handleGetConfig(AsyncWebServerRequest *request)
     Serial.println(config.getAutoStartSchedule() ? "enabled" : "disabled");
     Serial.println("[WebHandler] ============================================");
     request->send(200, "application/json", json);
-  } catch (...) {
+  }
+  catch (...)
+  {
     Serial.println("[WebHandler] ERROR: Exception in handleGetConfig");
     sendJsonError(request, 500, "Error reading configuration");
   }
@@ -339,7 +346,8 @@ void handleSetConfigBody(AsyncWebServerRequest *request,
 void handleResetConfig(AsyncWebServerRequest *request)
 {
   Serial.println("[WebHandler] POST /api/config/reset");
-  try {
+  try
+  {
     config.setDefaults();
     config.save();
     Serial.println("[WebHandler] ============================================");
@@ -354,7 +362,9 @@ void handleResetConfig(AsyncWebServerRequest *request)
     Serial.println(config.getAutoStartSchedule() ? "enabled" : "disabled");
     Serial.println("[WebHandler] ============================================");
     sendJsonSuccess(request, "Configuration reset to defaults");
-  } catch (...) {
+  }
+  catch (...)
+  {
     Serial.println("[WebHandler] ERROR: Exception in handleResetConfig");
     sendJsonError(request, 500, "Error resetting configuration");
   }

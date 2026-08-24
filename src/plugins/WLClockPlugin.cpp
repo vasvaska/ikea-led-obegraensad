@@ -28,7 +28,18 @@ void WLClockPlugin::setup()
     secureClient->setCACert(wiener_linien_ca);
   }
   fetchDepartures();
+  timer.reset();
 #endif
+}
+
+void WLClockPlugin::teardown()
+{
+  if (secureClient != nullptr)
+  {
+    secureClient->stop();
+    delete secureClient;
+    secureClient = nullptr;
+  }
 }
 
 void WLClockPlugin::loop()

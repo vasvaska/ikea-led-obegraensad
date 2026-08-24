@@ -43,15 +43,9 @@ private:
   void drawWeather();
 
 public:
-  ~WeatherPlugin()
+  ~WeatherPlugin() override
   {
-#ifdef ESP32
-    if (secureClient != nullptr)
-    {
-      delete secureClient;
-      secureClient = nullptr;
-    }
-#endif
+    teardown();
   }
 
   void update();
