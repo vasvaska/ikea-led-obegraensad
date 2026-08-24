@@ -29,8 +29,35 @@ PluginManager::PluginManager() : nextPluginId(1)
 {
 }
 
+void PluginManager::lockLifecycle()
+{
+#ifdef ESP32
+  if (lifecycleMutex)
+  {
+    xSemaphoreTake(lifecycleMutex, portMAX_DELAY);
+  }
+#endif
+}
+
+void PluginManager::unlockLifecycle()
+{
+#ifdef ESP32
+  if (lifecycleMutex)
+  {
+    xSemaphoreGive(lifecycleMutex);
+  }
+#endif
+}
+
 void PluginManager::init()
 {
+#ifdef ESP32
+  if (!lifecycleMutex)
+  {
+    lifecycleMutex = xSemaphoreCreateMutex();
+  }
+#endif
+
   Screen.clear();
   std::vector<Plugin *> &allPlugins = pluginManager.getAllPlugins();
 
@@ -130,24 +157,35 @@ int PluginManager::addPlugin(Plugin *plugin)
 
 void PluginManager::setActivePlugin(const char *pluginName)
 {
-  if (activePlugin)
-  {
-    activePlugin->teardown();
-    activePlugin = nullptr;
-  }
-
+  Plugin *targetPlugin = nullptr;
   for (Plugin *plugin : plugins)
   {
     if (strcmp(plugin->getName(), pluginName) == 0)
     {
-      currentStatus = LOADING; // Prevent plugin loop from drawing during ID display
-      activePlugin = plugin;
-      renderPluginId(activePlugin->getId());
-      currentStatus = NONE; // Allow plugin to start drawing
-      activePlugin->setup();
+      targetPlugin = plugin;
       break;
     }
   }
+
+  if (!targetPlugin)
+  {
+    return;
+  }
+
+  lockLifecycle();
+  currentStatus = LOADING;
+
+  if (activePlugin)
+  {
+    activePlugin->teardown();
+  }
+
+  activePlugin = targetPlugin;
+  renderPluginId(activePlugin->getId());
+  activePlugin->setup();
+
+  currentStatus = NONE;
+  unlockLifecycle();
 }
 
 void PluginManager::setActivePluginById(int pluginId)
@@ -172,11 +210,13 @@ void PluginManager::setupActivePlugin()
 
 void PluginManager::runActivePlugin()
 {
+  lockLifecycle();
   if (activePlugin && currentStatus != UPDATE && currentStatus != LOADING &&
       currentStatus != WSBINARY)
   {
     activePlugin->loop();
   }
+  unlockLifecycle();
 }
 
 Plugin *PluginManager::getActivePlugin() const

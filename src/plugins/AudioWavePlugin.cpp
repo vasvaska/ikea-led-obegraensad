@@ -62,7 +62,10 @@ void AudioWavePlugin::loop()
       );
 
   if (err != ESP_OK || bytesRead < sizeof(int32_t))
+  {
+    xSemaphoreGive(mutex_);
     return;
+  }
 
   int samplesRead = (int)(bytesRead / sizeof(int32_t));
 

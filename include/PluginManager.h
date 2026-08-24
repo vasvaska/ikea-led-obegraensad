@@ -5,6 +5,11 @@
 #include <string>
 #include <vector>
 
+#ifdef ESP32
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
+#endif
+
 #include "screen.h"
 #include "signs.h"
 #include "websocket.h"
@@ -39,7 +44,13 @@ private:
   int nextPluginId;
   int persistedPluginId = 1;
 
+#ifdef ESP32
+  SemaphoreHandle_t lifecycleMutex = nullptr;
+#endif
+
   void renderPluginId(int pluginId);
+  void lockLifecycle();
+  void unlockLifecycle();
 
 public:
   PluginManager();
