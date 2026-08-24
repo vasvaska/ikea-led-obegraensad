@@ -20,6 +20,7 @@ void PluginScheduler::clearSchedule(bool emptyStorage)
 {
   currentIndex = 0;
   isActive = false;
+  ambianceActive = false;
 #ifdef ENABLE_STORAGE
   if (emptyStorage)
   {
@@ -37,22 +38,87 @@ void PluginScheduler::clearSchedule(bool emptyStorage)
 #endif
 }
 
-void PluginScheduler::start()
+void PluginScheduler::start(bool persistState)
 {
   if (!schedule.empty())
   {
     currentIndex = 0;
     lastSwitch = millis();
     isActive = true;
-    requestPersist();
+    if (persistState)
+    {
+      requestPersist();
+    }
     switchToCurrentPlugin();
   }
+}
+
+void PluginScheduler::startAmbiance()
+{
+  // A fixed, pseudo-random-looking sequence keeps the mood varied without a
+  // second plugin lifecycle. Calm animations separate the more energetic and
+  // geometric ones, and every local visual animation appears once per cycle.
+  static constexpr ScheduleItem ambianceSchedule[] = {
+      {1, 60UL * 1000UL},  // Stars
+      {4, 35UL * 1000UL},  // Matrix Rain
+      {8, 60UL * 1000UL},  // Blobs
+      {2, 35UL * 1000UL},  // Lines
+      {10, 55UL * 1000UL}, // Bubbles
+      {11, 35UL * 1000UL}, // Meteor Shower
+      {9, 55UL * 1000UL},  // Wave
+      {3, 40UL * 1000UL},  // Circle
+      {13, 70UL * 1000UL}, // Constellations
+      {5, 30UL * 1000UL},  // Firework
+  };
+
+  clearSchedule();
+  schedule.assign(std::begin(ambianceSchedule), std::end(ambianceSchedule));
+  ambianceActive = true;
+
+#ifdef ENABLE_STORAGE
+  // Ambiance is an on-demand mode. Do not overwrite the user's saved custom
+  // schedule or resume that schedule after a reboot caused during Ambiance.
+  storage.begin("led-wall", false);
+  storage.putInt("scheduleactive", 0);
+  storage.end();
+#endif
+
+  start(false);
 }
 
 void PluginScheduler::stop()
 {
   isActive = false;
+  ambianceActive = false;
   requestPersist();
+}
+
+bool PluginScheduler::setActiveModeById(int modeId)
+{
+  if (modeId == AMBIANCE_MODE_ID)
+  {
+    startAmbiance();
+    return isActive;
+  }
+
+  if (modeId < 1 || modeId > static_cast<int>(pluginManager.getNumPlugins()))
+  {
+    return false;
+  }
+
+  clearSchedule();
+  pluginManager.setActivePluginById(modeId);
+  return pluginManager.getActivePlugin() != nullptr &&
+         pluginManager.getActivePlugin()->getId() == modeId;
+}
+
+int PluginScheduler::getActiveModeId() const
+{
+  if (ambianceActive && isActive)
+  {
+    return AMBIANCE_MODE_ID;
+  }
+  return pluginManager.getActivePlugin() != nullptr ? pluginManager.getActivePlugin()->getId() : 0;
 }
 
 void PluginScheduler::requestPersist()

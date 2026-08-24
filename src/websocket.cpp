@@ -18,7 +18,8 @@ void sendInfo()
   }
 
   jsonDocument["status"] = currentStatus;
-  jsonDocument["plugin"] = pluginManager.getActivePlugin()->getId();
+  jsonDocument["plugin"] = Scheduler.getActiveModeId();
+  jsonDocument["activePlugin"] = pluginManager.getActivePlugin()->getId();
   jsonDocument["persist-plugin"] = pluginManager.getPersistedPluginId();
   jsonDocument["event"] = "info";
   jsonDocument["rotation"] = Screen.currentRotation;
@@ -53,6 +54,9 @@ void sendInfo()
     }
 #endif
   }
+  JsonObject ambiance = plugins.add<JsonObject>();
+  ambiance["id"] = AMBIANCE_MODE_ID;
+  ambiance["name"] = "Ambiance";
   String output;
   serializeJson(jsonDocument, output);
   ws.textAll(output);
@@ -125,8 +129,7 @@ void onWsEvent(AsyncWebSocket *server,
           {
             int pluginId = wsRequest["plugin"];
 
-            Scheduler.clearSchedule();
-            pluginManager.setActivePluginById(pluginId);
+            Scheduler.setActiveModeById(pluginId);
             sendInfo();
           }
           else if (!strcmp(event, "persist-plugin"))

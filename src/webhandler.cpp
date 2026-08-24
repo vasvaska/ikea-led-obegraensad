@@ -81,9 +81,7 @@ void handleMessageRemove(AsyncWebServerRequest *request)
 void handleSetPlugin(AsyncWebServerRequest *request)
 {
   int id = request->arg("id").toInt();
-  pluginManager.setActivePluginById(id);
-
-  if (pluginManager.getActivePlugin() && pluginManager.getActivePlugin()->getId() == id)
+  if (Scheduler.setActiveModeById(id))
   {
     sendJsonSuccess(request, "Plugin set successfully");
   }
@@ -140,7 +138,8 @@ void handleGetInfo(AsyncWebServerRequest *request)
   jsonDocument["rows"] = ROWS;
   jsonDocument["cols"] = COLS;
   jsonDocument["status"] = currentStatus;
-  jsonDocument["plugin"] = pluginManager.getActivePlugin()->getId();
+  jsonDocument["plugin"] = Scheduler.getActiveModeId();
+  jsonDocument["activePlugin"] = pluginManager.getActivePlugin()->getId();
   jsonDocument["rotation"] = Screen.currentRotation;
   jsonDocument["brightness"] = Screen.getCurrentBrightness();
   jsonDocument["scheduleActive"] = Scheduler.isActive;
@@ -172,6 +171,10 @@ void handleGetInfo(AsyncWebServerRequest *request)
     object["id"] = plugin->getId();
     object["name"] = plugin->getName();
   }
+
+  JsonObject ambiance = plugins.add<JsonObject>();
+  ambiance["id"] = AMBIANCE_MODE_ID;
+  ambiance["name"] = "Ambiance";
 
   String output;
   serializeJson(jsonDocument, output);

@@ -20,6 +20,18 @@ https://github.com/user-attachments/assets/46222c16-51b4-4458-968d-b1127fec356d
 4) Amazon Alexa integration via Adafruit.IO MQTT-broker and an Amazon development python lambda-function (not in repo & currently disabled for testing)
 5) TSL Certificate check (not thouroughly tested.)
 
+### Ambiance mode and MQTT
+
+Ambiance is virtual mode **14**. It starts a fixed, deliberately varied schedule
+of local visual animations, alternating calm, geometric, and energetic scenes.
+Network-backed information plugins and Audio Wave are deliberately excluded.
+Constellations is plugin **13** and receives a 70-second calm interval in the
+Ambiance schedule.
+
+Publish the integer `14` to the configured `MQTT_topic` to activate Ambiance
+from Alexa or another MQTT client. The existing customized plugin IDs `1`–`12`
+are unchanged.
+
 My setup uses an XIAO ESP32-S3 in combination with an INMP441 microphone. Both of which are in the box, and the back panel is
 mounted via double-sided tape.
 If you do want to implement the AudioWavePlugin unctionality, you will have to adapt the noise floor and amplification to your
@@ -87,6 +99,7 @@ circumstances. These values are also adjustable via the WebGUI.
 - Breakout
 - Snake
 - Stars
+- Constellations
 - Lines
 - Circle
 - Clock

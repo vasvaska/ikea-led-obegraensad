@@ -27,6 +27,7 @@
 #include "plugins/Blob.h"
 #include "plugins/BubblesPlugin.h"
 #include "plugins/CirclePlugin.h"
+#include "plugins/ConstellationsPlugin.h"
 #include "plugins/FireworkPlugin.h"
 #include "plugins/LinesPlugin.h"
 #include "plugins/MatrixRainPlugin.h"
@@ -187,7 +188,8 @@ void mqttCallback(char *topic, byte *payload, unsigned int length)
   char *end = nullptr;
   const long requestedPlugin = strtol(value, &end, 10);
   if (end == value || *end != '\0' || requestedPlugin < 1 ||
-      requestedPlugin > static_cast<long>(pluginManager.getNumPlugins()))
+      (requestedPlugin > static_cast<long>(pluginManager.getNumPlugins()) &&
+       requestedPlugin != AMBIANCE_MODE_ID))
   {
     Serial.printf("[MQTT] Ignoring invalid plugin id: %s\n", value);
     return;
@@ -196,8 +198,7 @@ void mqttCallback(char *topic, byte *payload, unsigned int length)
   mqtt_value = static_cast<uint8_t>(requestedPlugin);
   if (currentStatus == NONE)
   {
-    Scheduler.clearSchedule();
-    pluginManager.setActivePluginById(mqtt_value);
+    Scheduler.setActiveModeById(mqtt_value);
 #ifdef ENABLE_SERVER
     sendInfo();
 #endif
@@ -328,7 +329,7 @@ void baseSetup()
 #if defined(ENABLE_AUDIO_WAVE) && ENABLE_AUDIO_WAVE
   pluginManager.addPlugin(new AudioWavePlugin());
 #endif
-
+  pluginManager.addPlugin(new ConstellationsPlugin());
   Screen.clear();
   pluginManager.init();
   Scheduler.init();
