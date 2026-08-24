@@ -194,14 +194,14 @@ export const Sidebar: Component<SidebarProps> = (props) => {
                 <div class="space-y-1">
                   <div class="flex justify-between text-xs text-gray-500">
                     <span>Noise Floor</span>
-                    <span>{(store?.audioWaveNoiseFloor ?? 0.01).toFixed(3)}</span>
+                    <span>{(store?.audioWaveNoiseFloor ?? 0.4).toFixed(3)}</span>
                   </div>
                   <input
                     type="range"
                     min="0"
                     max="500"
                     // 0–100 → 0.0–0.5
-                    value={Math.round((store?.audioWaveNoiseFloor ?? 0.01) * 1000)}
+                    value={Math.round((store?.audioWaveNoiseFloor ?? 0.4) * 1000)}
                     class="w-full"
                     onInput={(e) =>
                       props.onAudioWaveNoiseFloorChange(parseInt(e.currentTarget.value, 10) / 1000)

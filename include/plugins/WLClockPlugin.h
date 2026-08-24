@@ -1,5 +1,9 @@
 #pragma once
 
+#include "local_config.h"
+
+#if defined(ESP32) && ENABLE_WL_CLOCK
+
 #include "PluginManager.h"
 #include "timing.h"
 #include <WiFiClientSecure.h>
@@ -24,3 +28,5 @@ public:
   void loop() override;
   const char *getName() const override;
 };
+
+#endif

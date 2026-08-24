@@ -37,7 +37,7 @@ const [mainStore, setStore] = createStore<Store>({
   schedule: [],
   audioWaveGain: 0.5,
   audioWaveNoiseFloor: 0.4,
-  audioWaveGradient: 0.3,
+  audioWaveGradient: 2.2,
 });
 
 const actions: StoreActions = {
@@ -143,6 +143,18 @@ export const StoreProvider = (props?: { value?: Store; children?: JSX.Element })
 
             if (isValidNumber(json.plugin)) {
               actions.setPlugin(json.plugin);
+            }
+
+            if (isValidNumber(json.audioWaveGain)) {
+              actions.setAudioWaveGain(json.audioWaveGain);
+            }
+
+            if (isValidNumber(json.audioWaveNoiseFloor)) {
+              actions.setAudioWaveNoiseFloor(json.audioWaveNoiseFloor);
+            }
+
+            if (isValidNumber(json.audioWaveGradient)) {
+              actions.setAudioWaveGradient(json.audioWaveGradient);
             }
 
             if (mainStore.plugin === 1) {

@@ -192,7 +192,8 @@ You can use the original button wiring without adding external connections. See 
 4. **Configure the Project**
 
    - Run `PlatformIO: Clean` (Recycle bin icon in bottom toolbar)
-   - Edit `include/secrets.h` with your WiFi credentials (ESP8266 only; ESP32 can use WiFi Manager)
+   - Copy `include/vassecrets.example.h` to the ignored `include/vassecrets.h` when you need local credentials or integrations
+   - ESP32 can use WiFi Manager; ESP8266 WiFi credentials belong in the local override file
    - Configure variables in `include/constants.h`
 
 5. **Build the Project**
@@ -220,7 +221,7 @@ This project uses [tzapu's WiFiManager](https://github.com/tzapu/WiFiManager). A
 
 **ESP8266 (Manual Configuration):**
 
-For ESP8266, WiFi Manager is not available. Set `WIFI_SSID` and `WIFI_PASSWORD` in `include/secrets.h`.
+For ESP8266, WiFi Manager is not available. Copy `include/vassecrets.example.h` to `include/vassecrets.h`, then set `WIFI_SSID` and `WIFI_PASSWORD` there. The local file is ignored by Git.
 
 ---
 
@@ -232,7 +233,7 @@ Over-The-Air (OTA) updates allow you to upload new firmware wirelessly without a
 
 Before using OTA, configure the following:
 
-1. **Set OTA Credentials** in `include/secrets.h`:
+1. **Set OTA Credentials** in the ignored `include/vassecrets.h` (start from `include/vassecrets.example.h`):
 
    ```cpp
    #define OTA_USERNAME "admin"
@@ -297,7 +298,7 @@ OTA update finished successfully!
 
 - Ensure device is connected to the same network
 - Verify IP address in `platformio.ini` matches device IP
-- Check credentials match in both `secrets.h` and `platformio.ini`
+- Check credentials match in both `include/vassecrets.h` and `platformio.ini`
 - For upload failures, try the web interface method first
 
 ---

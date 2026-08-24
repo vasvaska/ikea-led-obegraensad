@@ -18,10 +18,13 @@
 
 #include "PluginManager.h"
 #include "config.h"
+#include "local_config.h"
 #include "scheduler.h"
 
 #include "plugins/ArtNet.h"
+#if defined(ENABLE_AUDIO_WAVE) && ENABLE_AUDIO_WAVE
 #include "plugins/AudioWavePlugin.h"
+#endif
 #include "plugins/Blob.h"
 #include "plugins/BreakoutPlugin.h"
 #include "plugins/BubblesPlugin.h"
@@ -52,7 +55,9 @@
 #include "plugins/BigClockPlugin.h"
 #include "plugins/ClockPlugin.h"
 #include "plugins/PongClockPlugin.h"
+#if ENABLE_WL_CLOCK
 #include "plugins/WLClockPlugin.h"
+#endif
 #include "plugins/WeatherPlugin.h"
 #endif
 
@@ -60,11 +65,12 @@
 #include "messages.h"
 #include "ota.h"
 #include "screen.h"
-#include "secrets.h"
-#include "vassecrets.h"
 #include "websocket.h"
+#if ENABLE_MQTT
 #include <PubSubClient.h>
+#endif
 
+#if ENABLE_MQTT
 // MQTT Stuff
 WiFiClientSecure wifiClientIO;
 PubSubClient mqttClient(wifiClientIO);
@@ -111,6 +117,7 @@ jjxDah2nGN59PRbxYvnKkKj9
 )EOF";
 
 volatile uint8_t mqtt_value = 0;
+#endif
 
 BfButton btn(BfButton::STANDALONE_DIGITAL, PIN_BUTTON, true, LOW);
 
@@ -188,6 +195,7 @@ void connectToWiFi()
   lastConnectionAttempt = millis();
 }
 
+#if ENABLE_MQTT
 void mqttCallback(char *topic, byte *payload, unsigned int length)
 {
   (void)topic;
@@ -264,6 +272,7 @@ void maintainMQTT()
     mqttReconnectionBackoff = min(mqttReconnectionBackoff * 2, maxMqttReconnectionBackoff);
   }
 }
+#endif
 void pressHandler(BfButton *btn, BfButton::press_pattern_t pattern)
 {
   switch (pattern)
@@ -349,9 +358,13 @@ void baseSetup()
   pluginManager.addPlugin(new AnimationPlugin());
   pluginManager.addPlugin(new DDPPlugin());
   pluginManager.addPlugin(new ArtNetPlugin());
+#if ENABLE_WL_CLOCK
   pluginManager.addPlugin(new WLClockPlugin());
 #endif
+#endif
+#if defined(ENABLE_AUDIO_WAVE) && ENABLE_AUDIO_WAVE
   pluginManager.addPlugin(new AudioWavePlugin());
+#endif
 
   Screen.clear();
   pluginManager.init();
@@ -376,9 +389,11 @@ void screenDrawingTask(void *parameter)
 void setup()
 {
   baseSetup();
+#if ENABLE_MQTT
   wifiClientIO.setCACert(adafruit_ca); // AdafruitIO CA setup for secure MQTT
   wifiClientIO.setHandshakeTimeout(5);
   configureMQTT();
+#endif
   xTaskCreatePinnedToCore(screenDrawingTask,
                           "screenDrawingTask",
                           10000,
@@ -450,7 +465,9 @@ void loop()
       reconnectionBackoff = 5000;
     }
   }
+#if ENABLE_MQTT
   maintainMQTT();
+#endif
 
   taskCounter++;
   if (taskCounter > 16)

@@ -1,6 +1,10 @@
 #include "PluginManager.h"
 #include "scheduler.h"
 
+#if defined(ENABLE_AUDIO_WAVE) && ENABLE_AUDIO_WAVE
+#include "plugins/AudioWavePlugin.h"
+#endif
+
 #ifdef ENABLE_SERVER
 
 AsyncWebSocket ws("/ws");
@@ -38,6 +42,16 @@ void sendInfo()
 
     object["id"] = plugin->getId();
     object["name"] = plugin->getName();
+
+#if defined(ENABLE_AUDIO_WAVE) && ENABLE_AUDIO_WAVE
+    if (strcmp(plugin->getName(), "Audio Wave") == 0)
+    {
+      auto *audioWave = static_cast<AudioWavePlugin *>(plugin);
+      jsonDocument["audioWaveGain"] = audioWave->getGain();
+      jsonDocument["audioWaveNoiseFloor"] = audioWave->getNoiseFloor();
+      jsonDocument["audioWaveGradient"] = audioWave->getGradient();
+    }
+#endif
   }
   String output;
   serializeJson(jsonDocument, output);
@@ -57,7 +71,8 @@ void sendLiveFrame()
   ws.binaryAll(frame, sizeof(frame));
 }
 
-void sendWSMessage(String &message) {
+void sendWSMessage(String &message)
+{
   ws.textAll(message);
 }
 
@@ -99,7 +114,12 @@ void onWsEvent(AsyncWebSocket *server,
         {
           pluginManager.getActivePlugin()->websocketHook(wsRequest);
 
-          const char *event = wsRequest["event"];
+          const char *event = wsRequest["event"] | "";
+
+          if (event[0] == '\0')
+          {
+            return;
+          }
 
           if (!strcmp(event, "plugin"))
           {

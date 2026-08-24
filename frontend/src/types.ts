@@ -1,10 +1,11 @@
-export enum SYSTEM_STATUS {
-  NONE = "draw",
-  WSBINARY = "wsbinary",
-  // SYSTEM
-  UPDATE = "update",
-  LOADING = "loading",
-}
+export const SYSTEM_STATUS = {
+  NONE: "draw",
+  WSBINARY: "wsbinary",
+  UPDATE: "update",
+  LOADING: "loading",
+} as const;
+
+export type SYSTEM_STATUS = (typeof SYSTEM_STATUS)[keyof typeof SYSTEM_STATUS];
 
 export interface ScheduleItem {
   pluginId: number;

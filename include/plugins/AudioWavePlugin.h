@@ -1,5 +1,7 @@
 #pragma once
 
+#if defined(ENABLE_AUDIO_WAVE) && ENABLE_AUDIO_WAVE
+
 #include "PluginManager.h"
 #include "driver/gpio.h"
 #include "driver/i2s_std.h" // new ESP-IDF I2S API (IDF >= 5.0 / Arduino core >= 3.x)
@@ -45,9 +47,13 @@ public:
 
   // Websocket hook — runtime tuning via JSON:
   //   { "gain":        <float 0.1–20.0> }  RMS multiplier before normalising
-  //   { "noiseFloor":  <float 0.0–0.1>  }  absolute RMS threshold subtracted before scaling
-  //   { "gradient":    <float 0.05–1.0> }  brightness falloff gamma; rebuilds LUT on change
+  //   { "noiseFloor":  <float 0.0–0.5> }  absolute RMS threshold subtracted before scaling
+  //   { "gradient":    <float 0.0–3.0> }  brightness falloff gamma
   void websocketHook(JsonDocument& request) override;
+
+  float getGain() const;
+  float getNoiseFloor() const;
+  float getGradient() const;
 
 private:
   Preferences storage;
@@ -85,3 +91,5 @@ private:
   // ── Concurrency control ───────────────────────────────────────────────
   SemaphoreHandle_t mutex_ = nullptr;
 };
+
+#endif

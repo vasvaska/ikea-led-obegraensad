@@ -1,8 +1,10 @@
 #include "plugins/WLClockPlugin.h"
-#include "vassecrets.h"
+#include "local_config.h"
 #include <ArduinoJson.h>
 #include <HTTPClient.h>
 #include <WiFi.h>
+
+#if defined(ESP32) && ENABLE_WL_CLOCK
 
 void WLClockPlugin::setup()
 {
@@ -215,3 +217,5 @@ void WLClockPlugin::drawCooldown()
   delay(1);
   Screen.drawLine(0, 15, min(15, departures[1]), 15, 1, 100); // Draw new departure indicator Line2
 }
+
+#endif

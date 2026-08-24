@@ -1,6 +1,8 @@
 #include "plugins/AudioWavePlugin.h"
 #include "constants.h"
 
+#if defined(ENABLE_AUDIO_WAVE) && ENABLE_AUDIO_WAVE
+
 AudioWavePlugin::AudioWavePlugin()
 {
   memset(history_, 0, sizeof(history_));
@@ -14,6 +16,21 @@ AudioWavePlugin::~AudioWavePlugin()
 const char* AudioWavePlugin::getName() const
 {
   return "Audio Wave";
+}
+
+float AudioWavePlugin::getGain() const
+{
+  return gain_;
+}
+
+float AudioWavePlugin::getNoiseFloor() const
+{
+  return noiseFloor_;
+}
+
+float AudioWavePlugin::getGradient() const
+{
+  return gradient_;
 }
 
 void AudioWavePlugin::setup()
@@ -375,3 +392,5 @@ void AudioWavePlugin::renderToScreen_()
     }
   }
 }
+
+#endif
