@@ -18,6 +18,7 @@ export interface StoreActions {
   setPlugins: (plugins: []) => void;
   setPlugin: (plugin: number) => void;
   setBrightness: (brightness: number) => void;
+  setMaxBrightness: (maxBrightness: number) => void;
   setIndexMatrix: (indexMatrix: number[]) => void;
   setLeds: (leds: number[]) => void;
   setSystemStatus: (systemStatus: SYSTEM_STATUS) => void;
@@ -34,6 +35,7 @@ export interface Store {
   isActiveScheduler: boolean;
   rotation: number;
   brightness: number;
+  maxBrightness: number;
   indexMatrix: number[];
   leds: number[];
   plugins: { id: number; name: string }[];

@@ -127,6 +127,7 @@ export const App: Component = () => {
       data={store.leds || []}
       indexData={rotatedMatrix()}
       brightness={store.brightness ?? 255}
+      maxBrightness={store.maxBrightness ?? 255}
       onSetLed={(data) => {
         wsMessage("led", data);
       }}
@@ -193,9 +194,7 @@ export const App: Component = () => {
       <button
         type="button"
         class={`rounded px-3 py-1.5 ${
-          activeTab() === "preview"
-            ? "bg-gray-600 text-white"
-            : "text-gray-300 hover:text-white"
+          activeTab() === "preview" ? "bg-gray-600 text-white" : "text-gray-300 hover:text-white"
         }`}
         onClick={() => setActiveTab("preview")}
       >
@@ -204,7 +203,9 @@ export const App: Component = () => {
     </div>
   );
 
-  const renderLivePreview = () => <div class="flex flex-col items-center">{renderMatrix(true)}</div>;
+  const renderLivePreview = () => (
+    <div class="flex flex-col items-center">{renderMatrix(true)}</div>
+  );
 
   const renderDrawConfiguration = () => (
     <div class="flex flex-col items-center gap-6">
@@ -214,10 +215,7 @@ export const App: Component = () => {
   );
 
   const renderTabContent = () => (
-    <Show
-      when={canConfigure() && activeTab() === "configuration"}
-      fallback={renderLivePreview()}
-    >
+    <Show when={canConfigure() && activeTab() === "configuration"} fallback={renderLivePreview()}>
       {renderDrawConfiguration()}
     </Show>
   );

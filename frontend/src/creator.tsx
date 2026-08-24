@@ -366,7 +366,8 @@ export const Creator: Component = () => {
                       <LedMatrix
                         data={currentFrame()}
                         indexData={store.indexMatrix}
-                        brightness={store.brightness || 255}
+                        brightness={store.brightness ?? 255}
+                        maxBrightness={store.maxBrightness ?? 255}
                       />
                     </div>
                   }
@@ -386,7 +387,8 @@ export const Creator: Component = () => {
                         <LedMatrix
                           data={frameSignals()[0]()}
                           indexData={store.indexMatrix}
-                          brightness={store.brightness || 255}
+                          brightness={store.brightness ?? 255}
+                          maxBrightness={store.maxBrightness ?? 255}
                           onSetLed={(data) => {
                             const [screen, setScreen] = frameSignals();
                             const currentScreen = [...screen()];

@@ -8,6 +8,7 @@ interface Props {
   data: number[];
   indexData: number[];
   brightness: number;
+  maxBrightness: number;
 }
 
 export const LedMatrix: Component<Props> = (props) => {
@@ -28,7 +29,7 @@ export const LedMatrix: Component<Props> = (props) => {
   const getLedColor = (ledBrightness: number) => {
     if (ledBrightness <= 0) return LED_COLORS.OFF;
 
-    const brightnessFactor = props.brightness / 255;
+    const brightnessFactor = props.brightness / props.maxBrightness;
     const intensity = Math.round(Math.min(255, Math.max(0, ledBrightness * brightnessFactor)));
     return `rgb(${intensity}, ${intensity}, ${intensity})`;
   };

@@ -24,6 +24,7 @@ void sendInfo()
   jsonDocument["event"] = "info";
   jsonDocument["rotation"] = Screen.currentRotation;
   jsonDocument["brightness"] = Screen.getCurrentBrightness();
+  jsonDocument["maxBrightness"] = MAX_BRIGHTNESS;
   jsonDocument["scheduleActive"] = Scheduler.isActive;
 
   JsonArray scheduleArray = jsonDocument["schedule"].to<JsonArray>();

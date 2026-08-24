@@ -15,7 +15,7 @@ uint8_t Screen_::getCurrentBrightness() const
 
 void Screen_::setBrightness(uint8_t brightness, bool shouldStore)
 {
-  brightness_ = brightness;
+  brightness_ = std::min(brightness, MAX_BRIGHTNESS);
 
 #ifndef ESP8266
   pinMode(PIN_ENABLE, OUTPUT);
@@ -26,7 +26,7 @@ void Screen_::setBrightness(uint8_t brightness, bool shouldStore)
   if (shouldStore)
   {
     storage.begin("led-wall");
-    storage.putUInt("brightness", brightness);
+    storage.putUInt("brightness", brightness_);
     storage.end();
   }
 #endif
@@ -303,23 +303,26 @@ void Screen_::drawLine(int x1, int y1, int x2, int y2, int ledStatus, uint8_t br
   int sy = y1 < y2 ? 1 : -1;
   int error = (dx > dy ? dx : -dy) / 2;
 
-  while (x1 != x2 || y1 != y2)
+  while (true)
   {
     setPixel(x1, y1, ledStatus, brightness);
+
+    if (x1 == x2 && y1 == y2)
+    {
+      break;
+    }
 
     int error2 = error;
     if (error2 > -dx)
     {
       error -= dy;
       x1 += sx;
-      setPixel(x1, y1, ledStatus, brightness);
     }
 
-    else if (error2 < dy)
+    if (error2 < dy)
     {
       error += dx;
       y1 += sy;
-      setPixel(x1, y1, ledStatus, brightness);
     }
   };
 };

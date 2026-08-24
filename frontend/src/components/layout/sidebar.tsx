@@ -106,7 +106,7 @@ export const Sidebar: Component<SidebarProps> = (props) => {
               <input
                 type="range"
                 min="0"
-                max="255"
+                max={store?.maxBrightness ?? 255}
                 value={store?.brightness}
                 class="w-full"
                 onInput={(e) => props.onBrightnessChange(parseInt(e.currentTarget.value, 10))}
@@ -115,7 +115,12 @@ export const Sidebar: Component<SidebarProps> = (props) => {
                 }
               />
               <div class="text-sm text-gray-600 text-right">
-                {Math.round(((store?.brightness ?? 255) / 255) * 100)}%
+                {Math.round(
+                  ((store?.brightness ?? store?.maxBrightness ?? 255) /
+                    (store?.maxBrightness ?? 255)) *
+                    100,
+                )}
+                %
               </div>
             </div>
           </SidebarSection>

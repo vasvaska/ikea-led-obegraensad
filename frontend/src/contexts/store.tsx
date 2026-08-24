@@ -27,6 +27,7 @@ const [mainStore, setStore] = createStore<Store>({
   plugins: [],
   plugin: 1,
   brightness: 0,
+  maxBrightness: 255,
   artnetUniverse: 1,
   GOLDelay: 150,
   indexMatrix: [...new Array(256)].map((_, i) => i),
@@ -46,6 +47,7 @@ const actions: StoreActions = {
   setPlugins: (plugins) => setStore("plugins", plugins),
   setPlugin: (plugin) => setStore("plugin", plugin),
   setBrightness: (brightness) => setStore("brightness", brightness),
+  setMaxBrightness: (maxBrightness) => setStore("maxBrightness", maxBrightness),
   setArtnetUniverse: (artnetUniverse) => setStore("artnetUniverse", artnetUniverse),
   setGOLDelay: (GOLDelay) => setStore("GOLDelay", GOLDelay),
   setIndexMatrix: (indexMatrix) => setStore("indexMatrix", indexMatrix),
@@ -127,6 +129,10 @@ export const StoreProvider = (props?: { value?: Store; children?: JSX.Element })
 
             if (isValidNumber(json.brightness)) {
               actions.setBrightness(json.brightness);
+            }
+
+            if (isValidNumber(json.maxBrightness) && json.maxBrightness > 0) {
+              actions.setMaxBrightness(json.maxBrightness);
             }
 
             if (isValidBoolean(json.scheduleActive)) {

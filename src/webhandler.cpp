@@ -97,13 +97,14 @@ void handleSetBrightness(AsyncWebServerRequest *request)
 {
   int value = request->arg("value").toInt();
 
-  if (value < 0 || value > 255)
+  if (value < 0 || value > MAX_BRIGHTNESS)
   {
     char errorMsg[80];
     snprintf(errorMsg,
              sizeof(errorMsg),
-             "Invalid brightness value: %d - must be between 0 and 255.",
-             value);
+             "Invalid brightness value: %d - must be between 0 and %u.",
+             value,
+             static_cast<unsigned>(MAX_BRIGHTNESS));
     sendJsonError(request, 422, errorMsg);
     return;
   }
@@ -142,6 +143,7 @@ void handleGetInfo(AsyncWebServerRequest *request)
   jsonDocument["activePlugin"] = pluginManager.getActivePlugin()->getId();
   jsonDocument["rotation"] = Screen.currentRotation;
   jsonDocument["brightness"] = Screen.getCurrentBrightness();
+  jsonDocument["maxBrightness"] = MAX_BRIGHTNESS;
   jsonDocument["scheduleActive"] = Scheduler.isActive;
   jsonDocument["rssi"] = WiFi.RSSI();
   jsonDocument["uptime"] = millis() / 1000;
