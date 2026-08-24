@@ -18,14 +18,15 @@ struct ConstellationEdge
 
 struct Constellation
 {
-  const char *name;
+  uint8_t worldX;
   const ConstellationStar *stars;
   uint8_t starCount;
   const ConstellationEdge *edges;
   uint8_t edgeCount;
 };
 
-constexpr unsigned long kSkyDriftPeriodMs = 60000UL;
+constexpr uint8_t kConstellationSpacing = 20;
+constexpr unsigned long kSkyPixelDurationMs = 2500UL;
 
 // These are deliberately simplified sky-chart shapes. They preserve each
 // constellation's recognizable asterism while fitting the lamp's 16x16 grid.
@@ -79,19 +80,21 @@ constexpr ConstellationEdge kPegasusEdges[] =
     {{0, 1}, {1, 2}, {2, 3}, {3, 0}, {0, 4}, {1, 5}, {2, 6}};
 
 constexpr Constellation kConstellations[] = {
-    {"Ursa Major", kUrsaMajorStars, 7, kUrsaMajorEdges, 7},
-    {"Cassiopeia", kCassiopeiaStars, 5, kCassiopeiaEdges, 4},
-    {"Orion", kOrionStars, 8, kOrionEdges, 8},
-    {"Leo", kLeoStars, 8, kLeoEdges, 8},
-    {"Pegasus", kPegasusStars, 7, kPegasusEdges, 7},
+    {0 * kConstellationSpacing, kUrsaMajorStars, 7, kUrsaMajorEdges, 7},
+    {1 * kConstellationSpacing, kCassiopeiaStars, 5, kCassiopeiaEdges, 4},
+    {2 * kConstellationSpacing, kOrionStars, 8, kOrionEdges, 8},
+    {3 * kConstellationSpacing, kLeoStars, 8, kLeoEdges, 8},
+    {4 * kConstellationSpacing, kPegasusStars, 7, kPegasusEdges, 7},
 };
 
 constexpr uint8_t kConstellationCount =
     static_cast<uint8_t>(sizeof(kConstellations) / sizeof(kConstellations[0]));
+constexpr uint16_t kSkyWidth = kConstellationCount * kConstellationSpacing;
+constexpr uint8_t kBackgroundStarCount = 36;
 
-uint8_t scaledBrightness(uint8_t brightness, uint8_t opacity)
+uint16_t skyViewportX(unsigned long now)
 {
-  return static_cast<uint8_t>((static_cast<uint16_t>(brightness) * opacity) / 255U);
+  return static_cast<uint16_t>((now / kSkyPixelDurationMs) % kSkyWidth);
 }
 
 uint8_t triangleWave(uint8_t phase)
@@ -99,121 +102,101 @@ uint8_t triangleWave(uint8_t phase)
   return phase < 128 ? static_cast<uint8_t>(phase * 2U) : static_cast<uint8_t>((255U - phase) * 2U);
 }
 
-int horizontalSkyOffset(unsigned long now)
+int wrappedScreenX(uint16_t worldX, uint16_t viewportX)
 {
-  return -static_cast<int>(((now % kSkyDriftPeriodMs) * COLS) / kSkyDriftPeriodMs);
-}
-
-int wrapScreenX(int x)
-{
-  x %= COLS;
-  return x < 0 ? x + COLS : x;
+  int screenX = static_cast<int>(worldX) - static_cast<int>(viewportX);
+  if (screenX < 0)
+  {
+    screenX += kSkyWidth;
+  }
+  return screenX;
 }
 } // namespace
 
-uint8_t ConstellationsPlugin::sceneOpacity(unsigned long elapsed) const
-{
-  if (elapsed < kFadeDurationMs)
-  {
-    return static_cast<uint8_t>((elapsed * 255UL) / kFadeDurationMs);
-  }
-
-  const unsigned long fadeOutAt = kSceneDurationMs - kFadeDurationMs;
-  if (elapsed > fadeOutAt)
-  {
-    return static_cast<uint8_t>(((kSceneDurationMs - elapsed) * 255UL) / kFadeDurationMs);
-  }
-
-  return 255;
-}
-
-void ConstellationsPlugin::advanceScene(unsigned long now)
-{
-  constellationIndex = static_cast<uint8_t>((constellationIndex + 1U) % kConstellationCount);
-  sceneStartedAt = now;
-  Serial.printf("[Constellations] Showing %s\n", kConstellations[constellationIndex].name);
-}
-
-void ConstellationsPlugin::render(unsigned long now, uint8_t opacity)
+void ConstellationsPlugin::render(unsigned long now)
 {
   Screen.clear();
 
-  // Treat the matrix as a stationary window onto a larger sky. The whole star
-  // field drifts sideways by one display width per minute; its vertical
-  // coordinates never rotate around the centre of the panel.
-  const int skyOffsetX = horizontalSkyOffset(now);
+  // All constellations inhabit one continuous virtual panorama. The matrix
+  // is only a viewport into it: no constellation is selected, timed, faded, or
+  // swapped. As the viewport advances, one figure leaves while the next one
+  // naturally enters. The panorama wraps only after the final constellation.
+  const uint16_t viewportX = skyViewportX(now);
 
-  // A sparse, deterministic background gives the figure some depth without
-  // competing with it or producing sudden random flashes. It shares the same
-  // horizontal drift as the constellation so the entire field moves together.
+  // Populate the whole virtual sky rather than regenerating a background for
+  // each figure. Coprime strides distribute stable stars across the panorama.
   const uint8_t slowPhase = static_cast<uint8_t>(now / 96UL);
-  for (uint8_t i = 0; i < 11; i++)
+  for (uint8_t i = 0; i < kBackgroundStarCount; i++)
   {
-    const uint8_t x = static_cast<uint8_t>((i * 7U + constellationIndex * 3U + 1U) % COLS);
-    const uint8_t y = static_cast<uint8_t>((i * 11U + constellationIndex * 5U + 2U) % ROWS);
+    const uint16_t worldX = static_cast<uint16_t>((i * 37U + 11U) % kSkyWidth);
+    const int screenX = wrappedScreenX(worldX, viewportX);
+    if (screenX >= COLS)
+    {
+      continue;
+    }
+
+    const uint8_t y = static_cast<uint8_t>((i * 11U + 3U) % ROWS);
     const uint8_t shimmer = triangleWave(static_cast<uint8_t>(slowPhase + i * 19U));
     const uint8_t brightness = static_cast<uint8_t>(8U + shimmer / 20U);
-    Screen.setPixel(wrapScreenX(static_cast<int>(x) + skyOffsetX),
-                    y,
-                    1,
-                    scaledBrightness(brightness, opacity));
+    Screen.setPixel(screenX, y, 1, brightness);
   }
 
-  const Constellation &constellation = kConstellations[constellationIndex];
-  const uint8_t lineBrightness = scaledBrightness(28, opacity);
-  for (uint8_t i = 0; i < constellation.edgeCount; i++)
+  for (uint8_t constellationIndex = 0; constellationIndex < kConstellationCount; constellationIndex++)
   {
-    const ConstellationEdge &edge = constellation.edges[i];
-    const ConstellationStar &from = constellation.stars[edge.from];
-    const ConstellationStar &to = constellation.stars[edge.to];
-    // Draw adjacent tiled copies rather than wrapping each endpoint. This lets
-    // segments leave one edge and enter the other without drawing a false line
-    // across the entire display between two independently wrapped endpoints.
-    for (int copy = 0; copy <= 1; copy++)
+    const Constellation &constellation = kConstellations[constellationIndex];
+
+    for (uint8_t edgeIndex = 0; edgeIndex < constellation.edgeCount; edgeIndex++)
     {
-      const int copyOffset = skyOffsetX + copy * COLS;
-      Screen.drawLine(from.x + copyOffset, from.y, to.x + copyOffset, to.y, 1, lineBrightness);
-    }
-  }
+      const ConstellationEdge &edge = constellation.edges[edgeIndex];
+      const ConstellationStar &from = constellation.stars[edge.from];
+      const ConstellationStar &to = constellation.stars[edge.to];
 
-  // Each star breathes on the same slow clock with a different phase. The
-  // small modulation keeps the map alive without obvious blinking.
-  const uint8_t breathPhase = static_cast<uint8_t>(now / 48UL);
-  for (uint8_t i = 0; i < constellation.starCount; i++)
-  {
-    const ConstellationStar &star = constellation.stars[i];
-    const uint8_t breath = triangleWave(static_cast<uint8_t>(breathPhase + star.phase));
-    const uint8_t brightness =
-        static_cast<uint8_t>(star.brightness - 24U + (static_cast<uint16_t>(breath) * 24U) / 255U);
-    Screen.setPixel(wrapScreenX(static_cast<int>(star.x) + skyOffsetX),
-                    star.y,
-                    1,
-                    scaledBrightness(brightness, opacity));
+      // Consider the panorama copy on either side of the seam. Endpoints stay
+      // in the same copy, so a seam can never create a line across the window.
+      for (int copy = -1; copy <= 1; copy++)
+      {
+        const int panoramaOffset = copy * kSkyWidth - viewportX;
+        const int fromX = constellation.worldX + from.x + panoramaOffset;
+        const int toX = constellation.worldX + to.x + panoramaOffset;
+        if ((fromX < 0 && toX < 0) || (fromX >= COLS && toX >= COLS))
+        {
+          continue;
+        }
+        Screen.drawLine(fromX, from.y, toX, to.y, 1, 28);
+      }
+    }
+
+    const uint8_t breathPhase = static_cast<uint8_t>(now / 48UL);
+    for (uint8_t starIndex = 0; starIndex < constellation.starCount; starIndex++)
+    {
+      const ConstellationStar &star = constellation.stars[starIndex];
+      const int screenX = wrappedScreenX(constellation.worldX + star.x, viewportX);
+      if (screenX >= COLS)
+      {
+        continue;
+      }
+
+      const uint8_t breath = triangleWave(static_cast<uint8_t>(breathPhase + star.phase));
+      const uint8_t brightness =
+          static_cast<uint8_t>(star.brightness - 24U + (static_cast<uint16_t>(breath) * 24U) / 255U);
+      Screen.setPixel(screenX, star.y, 1, brightness);
+    }
   }
 }
 
 void ConstellationsPlugin::setup()
 {
   Screen.clear();
-  constellationIndex = 0;
-  sceneStartedAt = millis();
   frameTimer.forceReady();
-  Serial.printf("[Constellations] Showing %s\n", kConstellations[constellationIndex].name);
+  Serial.println("[Constellations] Scrolling continuous sky panorama");
 }
 
 void ConstellationsPlugin::loop()
 {
   const unsigned long now = millis();
-  unsigned long elapsed = now - sceneStartedAt;
-  if (elapsed >= kSceneDurationMs)
-  {
-    advanceScene(now);
-    elapsed = 0;
-  }
-
   if (frameTimer.isReady(kFrameIntervalMs))
   {
-    render(now, sceneOpacity(elapsed));
+    render(now);
   }
 }
 
