@@ -98,6 +98,7 @@ jjxDah2nGN59PRbxYvnKkKj9
 )EOF";
 
 volatile uint8_t mqtt_value = 0;
+volatile bool mqttPluginChangePending = false;
 #endif
 
 BfButton btn(BfButton::STANDALONE_DIGITAL, PIN_BUTTON, true, LOW);
@@ -196,12 +197,31 @@ void mqttCallback(char *topic, byte *payload, unsigned int length)
   }
 
   mqtt_value = static_cast<uint8_t>(requestedPlugin);
-  if (currentStatus == NONE)
+  mqttPluginChangePending = true;
+  Serial.printf("[MQTT] Queued plugin id: %u\n", static_cast<unsigned>(mqtt_value));
+}
+
+void processPendingMqttPluginChange()
+{
+  if (!mqttPluginChangePending || currentStatus != NONE)
   {
-    Scheduler.setActiveModeById(mqtt_value);
+    return;
+  }
+
+  const uint8_t requestedPlugin = mqtt_value;
+  mqttPluginChangePending = false;
+
+  if (Scheduler.setActiveModeById(requestedPlugin))
+  {
+    Serial.printf("[MQTT] Activated plugin id: %u\n", static_cast<unsigned>(requestedPlugin));
 #ifdef ENABLE_SERVER
     sendInfo();
 #endif
+  }
+  else
+  {
+    Serial.printf("[MQTT] Could not activate plugin id: %u\n",
+                  static_cast<unsigned>(requestedPlugin));
   }
 }
 
@@ -431,6 +451,7 @@ void loop()
   }
 #if ENABLE_MQTT
   maintainMQTT();
+  processPendingMqttPluginChange();
 #endif
 
   taskCounter++;
