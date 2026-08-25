@@ -6,22 +6,32 @@
 
 #include "PluginManager.h"
 #include "timing.h"
-#include <WiFiClientSecure.h>
-
 class WLClockPlugin : public Plugin
 {
 private:
-  WiFiClientSecure *secureClient = nullptr;
-  struct tm timeinfo;
-  NonBlockingDelay timer;
-  int previousMinutes;
-  int previousHour;
-  std::vector<int> previousHH;
-  std::vector<int> previousMM;
-  bool previousLeadingZero;
-  std::array<int, 2> departures = {-1, -1};
-  void fetchDepartures();
-  void drawCooldown();
+  static constexpr unsigned long kClockRefreshIntervalMs = 1000UL;
+  static constexpr unsigned long kDepartureRefreshIntervalMs = 40000UL;
+  static constexpr unsigned long kFetchShutdownTimeoutMs = 11000UL;
+
+  NonBlockingDelay clockTimer;
+  NonBlockingDelay departureTimer;
+  int previousMinutes = -1;
+  int previousHour = -1;
+  std::array<int, 2> departures = {0, 0};
+
+  portMUX_TYPE fetchStateMux = portMUX_INITIALIZER_UNLOCKED;
+  volatile bool fetchInProgress = false;
+  volatile bool cancelFetch = false;
+  bool fetchResultPending = false;
+  bool fetchSucceeded = false;
+  std::array<int, 2> pendingDepartures = {0, 0};
+
+  static void fetchTaskEntry(void *parameter);
+  void fetchDeparturesTask();
+  void requestDepartureFetch();
+  void consumeDepartureResult();
+  bool isFetchInProgress();
+  void drawFrame();
 
 public:
   ~WLClockPlugin() override
