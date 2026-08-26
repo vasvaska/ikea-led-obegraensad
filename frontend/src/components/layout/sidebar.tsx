@@ -41,15 +41,43 @@ export const Sidebar: Component<SidebarProps> = (props) => {
       .toLowerCase()
       .replace(/\s+/g, "")
       .includes(name.toLowerCase().replace(/\s+/g, ""));
+
+  const renderBrightnessControl = () => (
+    <SidebarSection title="Max Brightness">
+      <div class="space-y-2">
+        <input
+          type="range"
+          min="0"
+          max={store?.maxBrightness ?? 255}
+          value={store?.brightness}
+          class="w-full"
+          onInput={(e) => props.onBrightnessChange(parseInt(e.currentTarget.value, 10))}
+          onPointerUp={(e) => props.onBrightnessChange(parseInt(e.currentTarget.value, 10), true)}
+        />
+        <div class="text-sm text-gray-600 text-right">
+          {Math.round(
+            ((store?.brightness ?? store?.maxBrightness ?? 255) / (store?.maxBrightness ?? 255)) *
+              100,
+          )}
+          %
+        </div>
+      </div>
+    </SidebarSection>
+  );
+
   return (
     <>
       <div class="flex-1 min-h-0 overflow-y-auto">
         <Show
           when={!store?.isActiveScheduler}
           fallback={
-            <Show when={store.schedule.length > 0}>
-              <ToggleScheduleButton />
-            </Show>
+            <>
+              <Show when={store.schedule.length > 0}>
+                <ToggleScheduleButton />
+              </Show>
+              <div class="my-6 border-t border-gray-200" />
+              {renderBrightnessControl()}
+            </>
           }
         >
           {/* ── Display Mode ── */}
@@ -101,29 +129,7 @@ export const Sidebar: Component<SidebarProps> = (props) => {
           <div class="my-6 border-t border-gray-200" />
 
           {/* ── Brightness ── always visible ── */}
-          <SidebarSection title="Max Brightness">
-            <div class="space-y-2">
-              <input
-                type="range"
-                min="0"
-                max={store?.maxBrightness ?? 255}
-                value={store?.brightness}
-                class="w-full"
-                onInput={(e) => props.onBrightnessChange(parseInt(e.currentTarget.value, 10))}
-                onPointerUp={(e) =>
-                  props.onBrightnessChange(parseInt(e.currentTarget.value, 10), true)
-                }
-              />
-              <div class="text-sm text-gray-600 text-right">
-                {Math.round(
-                  ((store?.brightness ?? store?.maxBrightness ?? 255) /
-                    (store?.maxBrightness ?? 255)) *
-                    100,
-                )}
-                %
-              </div>
-            </div>
-          </SidebarSection>
+          {renderBrightnessControl()}
 
           {/* ── ArtNet — shown only for ArtNet plugin ── */}
           <Show when={isPlugin("artnet") && !store?.isActiveScheduler}>
