@@ -52,7 +52,7 @@ export const Sidebar: Component<SidebarProps> = (props) => {
           value={store?.brightness}
           class="w-full"
           onInput={(e) => props.onBrightnessChange(parseInt(e.currentTarget.value, 10))}
-          onPointerUp={(e) => props.onBrightnessChange(parseInt(e.currentTarget.value, 10), true)}
+          onChange={(e) => props.onBrightnessChange(parseInt(e.currentTarget.value, 10), true)}
         />
         <div class="text-sm text-gray-600 text-right">
           {Math.round(
