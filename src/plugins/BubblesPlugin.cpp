@@ -16,10 +16,6 @@ uint8_t BubblesPlugin::getActiveBubbleCount() const
   const uint16_t brightnessPercent =
       (static_cast<uint16_t>(globalBrightness) * 100U) / MAX_BRIGHTNESS;
 
-  if (brightnessPercent <= 4U)
-  {
-    return 2;
-  }
   if (brightnessPercent <= 15U)
   {
     return 3;
