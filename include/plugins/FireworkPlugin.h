@@ -32,7 +32,7 @@ private:
   static constexpr unsigned long kRocketFrameMs = 55;
   static constexpr unsigned long kEffectFrameMs = 45;
   static constexpr unsigned long kPauseMs = 450;
-  static constexpr uint16_t kFlashDurationMs = 135;
+  static constexpr uint16_t kFlashDurationMs = 45;
 
   unsigned long previousMillis = 0;
   State state = State::Launch;

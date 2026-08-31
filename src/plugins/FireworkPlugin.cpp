@@ -192,7 +192,7 @@ void FireworkPlugin::loop()
         // Begin the ignition flash on the apex frame instead of leaving the
         // rocket visibly suspended until the next effect tick.
         renderFlash();
-        flashAgeMs = kEffectFrameMs;
+        flashAgeMs = 0;
         state = State::Flash;
       }
       else
@@ -205,11 +205,16 @@ void FireworkPlugin::loop()
   case State::Flash:
     if (frameReady(currentMillis, kEffectFrameMs))
     {
-      renderFlash();
       flashAgeMs = static_cast<uint16_t>(flashAgeMs + kEffectFrameMs);
       if (flashAgeMs >= kFlashDurationMs)
       {
+        updateBurst(kEffectFrameMs);
+        renderBurst();
         state = State::Burst;
+      }
+      else
+      {
+        renderFlash();
       }
     }
     break;
