@@ -23,7 +23,7 @@ private:
   volatile bool fetchInProgress = false;
   volatile bool cancelFetch = false;
   bool fetchResultPending = false;
-  bool fetchSucceeded = false;
+  uint8_t pendingDepartureMask = 0;
   std::array<int, 2> pendingDepartures = {0, 0};
 
   static void fetchTaskEntry(void *parameter);

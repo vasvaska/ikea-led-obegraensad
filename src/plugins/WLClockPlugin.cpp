@@ -27,10 +27,10 @@ void WLClockPlugin::setup()
 
   previousMinutes = -1;
   previousHour = -1;
-  departures = {0, 0};
 
   portENTER_CRITICAL(&fetchStateMux);
   fetchResultPending = false;
+  pendingDepartureMask = 0;
   cancelFetch = false;
   portEXIT_CRITICAL(&fetchStateMux);
 
@@ -93,7 +93,7 @@ void WLClockPlugin::fetchTaskEntry(void *parameter)
 void WLClockPlugin::fetchDeparturesTask()
 {
   std::array<int, 2> fetchedDepartures = {0, 0};
-  bool succeeded = false;
+  uint8_t fetchedDepartureMask = 0;
 
   if (WiFi.status() == WL_CONNECTED && !cancelFetch)
   {
@@ -127,10 +127,13 @@ void WLClockPlugin::fetchDeparturesTask()
           const size_t departureCount = min(static_cast<size_t>(2), departureList.size());
           for (size_t i = 0; i < departureCount; i++)
           {
-            const int countdown = departureList[i]["departureTime"]["countdown"] | 0;
-            fetchedDepartures[i] = constrain(countdown, 0, 90);
+            JsonVariant countdown = departureList[i]["departureTime"]["countdown"];
+            if (countdown.is<int>())
+            {
+              fetchedDepartures[i] = constrain(countdown.as<int>(), 0, 90);
+              fetchedDepartureMask |= static_cast<uint8_t>(1U << i);
+            }
           }
-          succeeded = departureCount > 0;
         }
         else if (error)
         {
@@ -154,7 +157,7 @@ void WLClockPlugin::fetchDeparturesTask()
   if (!cancelFetch)
   {
     pendingDepartures = fetchedDepartures;
-    fetchSucceeded = succeeded;
+    pendingDepartureMask = fetchedDepartureMask;
     fetchResultPending = true;
   }
   fetchInProgress = false;
@@ -194,13 +197,13 @@ void WLClockPlugin::consumeDepartureResult()
 {
   std::array<int, 2> result = {0, 0};
   bool hasResult = false;
-  bool succeeded = false;
+  uint8_t validMask = 0;
 
   portENTER_CRITICAL(&fetchStateMux);
   if (fetchResultPending)
   {
     result = pendingDepartures;
-    succeeded = fetchSucceeded;
+    validMask = pendingDepartureMask;
     fetchResultPending = false;
     hasResult = true;
   }
@@ -211,8 +214,26 @@ void WLClockPlugin::consumeDepartureResult()
     return;
   }
 
-  departures = succeeded ? result : std::array<int, 2>{0, 0};
-  drawFrame();
+  if (validMask == 0)
+  {
+    Serial.println("[WLClock] Keeping cached departures after an empty or failed refresh");
+    return;
+  }
+
+  bool changed = false;
+  for (size_t i = 0; i < departures.size(); i++)
+  {
+    if ((validMask & static_cast<uint8_t>(1U << i)) != 0 && departures[i] != result[i])
+    {
+      departures[i] = result[i];
+      changed = true;
+    }
+  }
+
+  if (changed)
+  {
+    drawFrame();
+  }
 }
 
 bool WLClockPlugin::isFetchInProgress()
