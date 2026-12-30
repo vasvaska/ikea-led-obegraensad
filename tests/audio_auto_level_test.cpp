@@ -140,6 +140,21 @@ int main()
     assert(highFloor - lowFloor < 0.001f);
   }
 
+  // Room noise after the music stops must stay dark, even once the controller
+  // has settled on it, and music must return at its usual height.
+  AudioAutoLevel room;
+  run(room, 1, 15);
+  for (int i = 0; i < 2000; ++i)
+  {
+    const float t = i * 0.01f;
+    const float noise = 0.010f + 0.006f * std::sin(t * 4.0f) * std::sin(t * 1.3f);
+    const float out = room.process(noise, 0.01f);
+    if (i > 100)
+      assert(out < 0.01f);
+  }
+  assert(room.baseline() < 0.02f);
+  assert(run(room, 1, 12) > 0.1f);
+
   // Large sustained volume changes still recover after the deliberate hold.
   AudioAutoLevel transition;
   run(transition, 1, 15);

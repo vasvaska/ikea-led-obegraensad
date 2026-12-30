@@ -49,8 +49,11 @@ public:
     // Slew only towards latched targets; neither follows individual beats.
     reference_ = follow(reference_, targetReference_, dt, 0.25f);
     floor_ = follow(floor_, targetFloor_, dt, targetFloor_ > floor_ ? 0.5f : 0.15f);
-    const float range = std::max(MIN_LEVEL, std::max(reference_ - floor_, reference_ * 0.25f));
-    const float signal = std::max(0.0f, rms - floor_);
+    // A quiet room must not be stretched to full height like a quiet song. Only
+    // the drawing uses these minimums; the learned floor and reference do not.
+    const float gate = std::max(QUIET_FLOOR, floor_);
+    const float range = std::max(QUIET_RANGE, std::max(reference_ - gate, reference_ * 0.25f));
+    const float signal = std::max(0.0f, rms - gate);
     const float target = signal / (signal + range * 0.65f);
     output_ = follow(output_, target, dt, target > output_ ? 0.008f : 0.070f);
     return output_;
@@ -89,6 +92,10 @@ private:
   static constexpr size_t WINDOW_SIZE = 20;
   static constexpr float BUCKET_SECONDS = 0.05f;
   static constexpr float MIN_LEVEL = 0.0001f;
+  // In raw microphone RMS units (audioWaveRawRMS). Raise QUIET_FLOOR if an
+  // empty room still draws columns; lower it if very quiet music goes dark.
+  static constexpr float QUIET_FLOOR = 0.02f;
+  static constexpr float QUIET_RANGE = 0.02f;
   static constexpr float UPPER_RATIO = 1.412538f; // +3 dB in RMS amplitude
   static constexpr float LOWER_RATIO = 0.707946f; // -3 dB
   static constexpr float CREST_FACTOR = 1.6f;

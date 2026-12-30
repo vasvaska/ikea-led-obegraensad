@@ -56,7 +56,9 @@ moves smoothly towards each accepted baseline instead of following every beat.
 The beat envelope remains fast (8 ms attack / 70 ms release time constants).
 Noise-gate estimates are held through musical dynamics, updated on accepted
 volume changes, or raised conservatively after two seconds of nearly steady
-sound. Starting Audio Wave requires one second of calibration. Sustained volume
+sound. A fixed minimum level keeps room noise dark when the music stops; adjust
+`QUIET_FLOOR` in `include/AudioAutoLevel.h` if an empty room still draws columns
+or very quiet music goes dark. Starting Audio Wave requires one second of calibration. Sustained volume
 changes deliberately take longer than individual beat responses.
 
 Disable Automatic adjustment in the WebGUI to use the saved Gain and Noise Floor
