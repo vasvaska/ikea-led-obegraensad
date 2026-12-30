@@ -8,8 +8,8 @@
 #include <ElegantOTA.h>
 
 #include "PluginManager.h"
+#include "local_config.h"
 #include "screen.h"
-#include "vassecrets.h"
 #include "signs.h"
 
 void onOTAStart();

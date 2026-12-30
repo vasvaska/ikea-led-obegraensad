@@ -36,4 +36,8 @@ dist-ssr
 # Python
 # Byte-compiled / optimized / DLL files
 __pycache__/
-include/secrets.h
+alexa/secrets.json
+frontend/.env
+
+# Local rollback firmware may contain device credentials
+/pre_music_equilizer_firmware.bin

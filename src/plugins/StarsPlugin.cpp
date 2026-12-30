@@ -1,56 +1,64 @@
 #include "plugins/StarsPlugin.h"
 
+void StarsPlugin::respawnStar(Star &star)
+{
+  star.x = static_cast<uint8_t>(random(0, COLS));
+  star.y = static_cast<uint8_t>(random(0, ROWS));
+  star.brightness = 0;
+  star.peakBrightness = static_cast<uint8_t>(random(64, 256));
+  star.fadeStep = kFadeAmount;
+}
+
 void StarsPlugin::setup()
 {
-  numStars = 25;
-  for (int i = 0; i < numStars; i++)
+  Screen.clear();
+  for (Star &star : stars)
   {
-    stars[i].x = random(0, 16);
-    stars[i].y = random(0, 16);
-    stars[i].brightness = random(255);
-    stars[i].lastUpdateTime = millis();
+    respawnStar(star);
+    star.brightness = static_cast<uint8_t>(random(0, star.peakBrightness + 1));
+    star.fadeStep = -kFadeAmount;
   }
+  timer.forceReady();
 }
 
 void StarsPlugin::loop()
 {
-  for (int fadeStep = 255; fadeStep >= 0; fadeStep -= 4)
+  if (!timer.isReady(64))
   {
-    for (int i = 0; i < numStars; i++)
+    return;
+  }
+
+  for (Star &star : stars)
+  {
+    if (star.fadeStep > 0)
     {
-      if (stars[i].brightness > 0)
+      const uint16_t nextBrightness = star.brightness + kFadeAmount;
+      if (nextBrightness >= star.peakBrightness)
       {
-        unsigned long currentTime = millis();
-        if (currentTime - stars[i].lastUpdateTime >= 128)
-        {
-          stars[i].brightness = max(0, stars[i].brightness - 8);
-          Screen.setPixel(stars[i].x, stars[i].y, 1, stars[i].brightness);
-          stars[i].lastUpdateTime = currentTime;
-        }
+        star.brightness = star.peakBrightness;
+        star.fadeStep = -kFadeAmount;
       }
       else
       {
-        stars[i].x = random(0, 16);
-        stars[i].y = random(0, 16);
-        stars[i].brightness = random(8, 255);
-
-        for (int brightness = 0; brightness <= stars[i].brightness; brightness += 5)
-        {
-          unsigned long currentTime = millis();
-          if (currentTime - stars[i].lastUpdateTime >= 64)
-          {
-            Screen.setPixel(stars[i].x, stars[i].y, 1, brightness);
-            stars[i].lastUpdateTime = currentTime;
-          }
-        }
+        star.brightness = static_cast<uint8_t>(nextBrightness);
       }
     }
+    else if (star.brightness > kFadeAmount)
+    {
+      star.brightness -= kFadeAmount;
+    }
+    else
+    {
+      Screen.setPixel(star.x, star.y, 0);
+      respawnStar(star);
+    }
+
+    Screen.setPixel(star.x, star.y, 1, star.brightness);
   }
 }
 
 void StarsPlugin::teardown()
 {
-  numStars = 0;
   Screen.clear();
 }
 

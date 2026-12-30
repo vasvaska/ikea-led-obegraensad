@@ -1,5 +1,7 @@
 #include "plugins/TransportPlugin.h"
 
+#ifdef ESP32
+
 #include "messages.h"
 #include <HTTPClient.h>
 #include <WiFi.h>
@@ -53,8 +55,8 @@ void TransportPlugin::fetchDepartures()
 {
   http.end();
 
-  //wifiClient.setHandshakeTimeout(20000);
-  //wifiClient.setTimeout(20000);
+  // wifiClient.setHandshakeTimeout(20000);
+  // wifiClient.setTimeout(20000);
   String url = "https://www.wienerlinien.at/ogd_realtime/monitor?stopId=2161";
   http.setTimeout(20000);
   // Messages.add("+++");
@@ -141,3 +143,5 @@ void TransportPlugin::fetchDepartures()
   //   Screen.drawBigNumbers(0, 0, std::vector<int>{this->timetodep[0]});
   // }
 }
+
+#endif

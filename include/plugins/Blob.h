@@ -35,7 +35,9 @@ private:
   static constexpr float RADIUS = 7.0f;
   static constexpr float RADIUS_SQ = RADIUS * RADIUS;
   static constexpr float SPEED = 0.2f;
-  static constexpr float CAP_VALUE = 3.0f;
+  // A single blob must span multiple output levels on the lamp's low-brightness
+  // PWM range; overlaps still reach the final highlight tier.
+  static constexpr float CAP_VALUE = 1.15f;
   static constexpr float GAMMA = 0.7f;
   static constexpr uint16_t UPDATE_INTERVAL_MS = 50;
 

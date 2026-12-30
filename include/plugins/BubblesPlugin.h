@@ -20,6 +20,7 @@ private:
   Bubble bubbles[kBubbleCount];
 
   void resetBubble(Bubble &bubble);
+  uint8_t getActiveBubbleCount() const;
 
 public:
   void setup() override;

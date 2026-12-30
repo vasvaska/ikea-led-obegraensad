@@ -9,23 +9,106 @@ Turn your OBEGRÄNSAD LED Wall Lamp into a live drawing canvas and more!
 
 This work is a fork of ![ph1p/ikea-led-obergraensad](https://github.com/ph1p/ikea-led-obegraensad).
 
-Changes implemented: 
+Changes implemented:
 1) Addition of mDNS. -> no more IP-address guessing, remembering, router-level parking, etc.. The device is now
    accessable @ "\<mylamp\>.local" within the local network.
 2) AudioWavePlugin - > Realtime sound visualisation using an I2S microphone (INMP441) and some light DSP. Demo below, sound on.
 
 https://github.com/user-attachments/assets/46222c16-51b4-4458-968d-b1127fec356d
 
-3) Modified BigClockPlugin to pull and display public transport data. 
+3) Modified BigClockPlugin to pull and display public transport data.
 4) Amazon Alexa integration via Adafruit.IO MQTT-broker and an Amazon development python lambda-function (not in repo & currently disabled for testing)
 5) TSL Certificate check (not thouroughly tested.)
 
-My setup uses an XIAO ESP32-S3 in combination with an INMP441 microphone. Both of which are in the box, and the back panel is 
-mounted via double-sided tape. 
-If you do want to implement the AudioWavePlugin unctionality, you will have to adapt the noise floor and amplification to your 
-circumstances. These values are also adjustable via the WebGUI.
+### Ambiance mode and MQTT
 
-### Schematic/Wiring Diagram: 
+Ambiance is virtual mode **14**. It starts a fixed, deliberately varied schedule
+of local visual animations, alternating calm, geometric, and energetic scenes.
+Network-backed information plugins and Audio Wave are deliberately excluded.
+Constellations is plugin **13** and receives a 70-second calm interval in the
+Ambiance schedule.
+
+Publish the integer `14` to the configured `MQTT_topic` to activate Ambiance
+from Alexa or another MQTT client. The existing customized plugin IDs `1`–`12`
+are unchanged.
+
+The MQTT command format also supports explicit mode and brightness commands on
+that same topic:
+
+```text
+mode:14
+brightness:40
+```
+
+Brightness is expressed as a percentage from `0` to `100`; legacy bare mode
+integers remain supported. See the bilingual interaction models and Lambda
+setup in [`alexa/README.md`](alexa/README.md).
+
+My setup uses an XIAO ESP32-S3 in combination with an INMP441 microphone. Both of which are in the box, and the back panel is
+mounted via double-sided tape.
+Audio Wave uses **Automatic adjustment** by default. It keeps a one-second
+rolling mean of microphone energy, with the strongest two 50 ms bins limited to
+the 90th-percentile energy to reject isolated transients. This volume estimate
+must stay above +3 dB for 500 ms, or below -3 dB for one second, before becoming
+the new baseline. Returning inside that band cancels the pending change. Gain
+moves smoothly towards each accepted baseline instead of following every beat.
+
+The beat envelope remains fast (8 ms attack / 70 ms release time constants).
+Noise-gate estimates are held through musical dynamics, updated on accepted
+volume changes, or raised conservatively after two seconds of nearly steady
+sound. Starting Audio Wave requires one second of calibration. Sustained volume
+changes deliberately take longer than individual beat responses.
+
+Disable Automatic adjustment in the WebGUI to use the saved Gain and Noise Floor
+controls. Gradient Steepness and Beat contrast work in both modes, each adjustable from
+0.01 to 3.00 in steps of 0.01. Beat contrast controls
+the brightness difference between beats and their gaps, independently of height
+and the vertical gradient. Its exponent scales with the square root of the selected
+maximum brightness, preserving quieter beats when the panel is dimmed. At full
+brightness the contrast curve is unchanged. Only manual settings and the
+automatic/manual preference are saved to flash; learned levels remain in RAM.
+The scrolling waveform advances at about 30 frames per second. Its height is
+continuous, including partially lit edge pixels, and the centre brightness follows
+energy instead of staying fixed. The vertical gradient is anchored to the panel's
+rows rather than stretched to each column's height, so scrolling columns share a
+consistent fade. On ESP32, a separate 20 kHz PWM signal dims the
+panel through its active-low enable pin, preserving the full pixel gradient even
+at very low global brightness. Software dimming remains the fallback.
+
+The processor uses fresh microphone samples after a backlog and reports sample
+age, maximum processing gap, and drained blocks in its websocket diagnostics.
+`GET /api/info` reports whether hardware dimming is active (`hardwareBrightness`).
+
+For diagnostics, send `{ "event": "audiowave" }` over `/ws`. The `info` response
+includes `audioWaveAutoAdjust`, `audioWaveRawRMS`, `audioWaveLearnedFloor`,
+`audioWaveReference`, and `audioWaveAmplitude`. Hysteresis diagnostics include
+`audioWaveBaseline`, `audioWaveWindowRMS`, `audioWavePendingUpSeconds`,
+`audioWavePendingDownSeconds`, and `audioWaveBaselineChanges`. RMS values retain the existing
+microphone scaling so saved manual settings remain compatible.
+
+The firmware compiled before this change is saved locally as
+`pre_music_equilizer_firmware.bin` (SHA-256 in the adjacent `.sha256` file).
+To restore it, upload that binary at `http://magiclamp.local/update` as firmware.
+This restores the program; saved settings remain in device storage.
+
+The portable level processor can be tested with a host C++17 compiler:
+
+```sh
+g++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/audio_auto_level_test.cpp -o audio_auto_level_test
+./audio_auto_level_test
+```
+
+### Updates from the original project
+
+Fixes and core features are merged from the original project; its new plugins are
+left out on purpose. Settings (weather location, time server, time zone and an
+optional Home Assistant MQTT connection) are now on the **Settings** page of the
+WebGUI, which replaces `/config`. **Night Mode** dims the lamp on a schedule. The
+Home Assistant connection is off by default and independent of the Adafruit IO
+connection configured in `vassecrets.h`. Holding the button for five seconds
+while powering on clears the stored WiFi credentials.
+
+### Schematic/Wiring Diagram:
 <img width="500" alt="AudioWavePlugin_Schematic" src="https://github.com/user-attachments/assets/01426889-4912-4d27-8101-cacff999456c" />
 
 
@@ -87,6 +170,7 @@ circumstances. These values are also adjustable via the WebGUI.
 - Breakout
 - Snake
 - Stars
+- Constellations
 - Lines
 - Circle
 - Clock
@@ -119,7 +203,7 @@ This software is designed for ESP32 Dev Boards but can work with other Arduino b
 
 - ESP32 Dev Board (recommended)
 - TTGO LoRa32 V2.1 (T3_V1.6.1)
-- ESP8266 (with limitations: per-pixel brightness only works when storage and global brightness are disabled)
+- ESP8266, e.g. NodeMCUv2 or Wemos D1 mini (with limitations: per-pixel brightness only works when storage and global brightness are disabled)
 
 <img src="https://user-images.githubusercontent.com/15351728/200148521-86d0f9e6-2c41-4707-b2d9-8aa24a0e440e.jpg" width="60%" />
 
@@ -146,16 +230,16 @@ Inside you'll find 4 identical plates with 64 LEDs each (in 4 fields). Focus on 
 
 Connect the pins as shown below. Remember to configure them in `include/constants.h` according to your board.
 
-|       LCD        | ESP32  | TTGO LoRa32 | NodeMCUv2 | Lolin D32 (Pro) | Xiao ESP32S3 |
-| :--------------: | :----: | :---------: | :-------: | :-------------: | :----------: |
-|       GND        |  GND   |     GND     |    GND    |       GND       |     GND      |
-|       VCC        |   5V   |     5V      |    VIN    |       USB       |     VUSB     |
-| EN (PIN_ENABLE)  | GPIO26 |    IO22     | GPIO16 D0 |     GPIO26      |  D4 (GPIO5)  |
-|  IN (PIN_DATA)   | GPIO27 |    IO23     | GPIO13 D7 |     GPIO27      |  D10 (MOSI)  |
-| CLK (PIN_CLOCK)  | GPIO14 |    IO02     | GPIO14 D5 |     GPIO14      |   D8 (SCK)   |
-| CLA (PIN_LATCH)  | GPIO12 |    IO15     | GPIO0 D3  |     GPIO12      |  D5 (GPIO6)  |
-|  BUTTON one end  | GPIO16 |    IO21     | GPIO2 D4  |     GPIO25      |  D3 (GPIO4)  |
-| BUTTON other end |  GND   |     GND     |    GND    |       GND       |     GND      |
+|       LCD        | ESP32  | ESP32-C3 | TTGO LoRa32 | NodeMCUv2 | Wemos D1 mini | Lolin D32 (Pro) | Xiao ESP32S3 |
+| :--------------: | :----: | :------: | :---------: | :-------: | :-----------: | :-------------: | :----------: |
+|       GND        |  GND   |   GND    |     GND     |    GND    |      GND      |       GND       |     GND      |
+|       VCC        |   5V   |    5V    |     5V      |    VIN    |       5V      |       USB       |     VUSB     |
+| EN (PIN_ENABLE)  | GPIO26 |  GPIO3   |    IO22     | GPIO16 D0 |   GPIO16 D0   |     GPIO26      |  D4 (GPIO5)  |
+|  IN (PIN_DATA)   | GPIO27 |  GPIO4   |    IO23     | GPIO13 D7 |   GPIO13 D7   |     GPIO27      |  D10 (MOSI)  |
+| CLK (PIN_CLOCK)  | GPIO14 |  GPIO5   |    IO02     | GPIO14 D5 |   GPIO14 D5   |     GPIO14      |   D8 (SCK)   |
+| CLA (PIN_LATCH)  | GPIO12 |  GPIO6   |    IO15     | GPIO0 D3  |    GPIO0 D3   |     GPIO12      |  D5 (GPIO6)  |
+|  BUTTON one end  | GPIO16 |  GPIO7   |    IO21     | GPIO2 D4  |    GPIO2 D4   |     GPIO25      |  D3 (GPIO4)  |
+| BUTTON other end |  GND   |   GND    |     GND     |    GND    |      GND      |       GND       |     GND      |
 
 <img src="https://user-images.githubusercontent.com/86414213/205999001-6213fc4f-be2f-4305-a17a-44fdc9349069.jpg" width="60%" />
 
@@ -192,7 +276,8 @@ You can use the original button wiring without adding external connections. See 
 4. **Configure the Project**
 
    - Run `PlatformIO: Clean` (Recycle bin icon in bottom toolbar)
-   - Edit `include/secrets.h` with your WiFi credentials (ESP8266 only; ESP32 can use WiFi Manager)
+   - Copy `include/vassecrets.example.h` to the ignored `include/vassecrets.h` when you need local credentials or integrations
+   - ESP32 can use WiFi Manager; ESP8266 WiFi credentials belong in the local override file
    - Configure variables in `include/constants.h`
 
 5. **Build the Project**
@@ -220,7 +305,7 @@ This project uses [tzapu's WiFiManager](https://github.com/tzapu/WiFiManager). A
 
 **ESP8266 (Manual Configuration):**
 
-For ESP8266, WiFi Manager is not available. Set `WIFI_SSID` and `WIFI_PASSWORD` in `include/secrets.h`.
+For ESP8266, WiFi Manager is not available. Copy `include/vassecrets.example.h` to `include/vassecrets.h`, then set `WIFI_SSID` and `WIFI_PASSWORD` there. The local file is ignored by Git.
 
 ---
 
@@ -232,7 +317,7 @@ Over-The-Air (OTA) updates allow you to upload new firmware wirelessly without a
 
 Before using OTA, configure the following:
 
-1. **Set OTA Credentials** in `include/secrets.h`:
+1. **Set OTA Credentials** in the ignored `include/vassecrets.h` (start from `include/vassecrets.example.h`):
 
    ```cpp
    #define OTA_USERNAME "admin"
@@ -297,7 +382,7 @@ OTA update finished successfully!
 
 - Ensure device is connected to the same network
 - Verify IP address in `platformio.ini` matches device IP
-- Check credentials match in both `secrets.h` and `platformio.ini`
+- Check credentials match in both `include/vassecrets.h` and `platformio.ini`
 - For upload failures, try the web interface method first
 
 ---

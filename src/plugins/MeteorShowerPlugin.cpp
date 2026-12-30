@@ -2,19 +2,35 @@
 
 void MeteorShowerPlugin::resetMeteor(Meteor &meteor)
 {
-  meteor.x = static_cast<float>(random(0, 16));
-  meteor.y = static_cast<float>(random(-12, 0));
-  meteor.vx = 0.4f + static_cast<float>(random(0, 4)) / 10.0f;
-  meteor.vy = 0.9f + static_cast<float>(random(0, 6)) / 10.0f;
+  // Alternate between the two entry edges so diagonals cover the whole panel,
+  // including paths that begin below the top-left-to-bottom-right diagonal.
+  // Integer coordinates keep every trail exactly collinear and prevent the
+  // old rounded-slope zigzag from returning during long runs.
+  const int8_t lead = static_cast<int8_t>(random(1, 9));
+  if (nextSpawnFromTop)
+  {
+    const int8_t entryX = static_cast<int8_t>(random(0, COLS));
+    meteor.x = entryX - lead;
+    meteor.y = -lead;
+  }
+  else
+  {
+    const int8_t entryY = static_cast<int8_t>(random(0, ROWS));
+    meteor.x = -lead;
+    meteor.y = entryY - lead;
+  }
+  nextSpawnFromTop = !nextSpawnFromTop;
 }
 
 void MeteorShowerPlugin::setup()
 {
   Screen.clear();
+  nextSpawnFromTop = true;
   for (uint8_t i = 0; i < kMeteorCount; i++)
   {
     resetMeteor(meteors[i]);
   }
+  timer.forceReady();
 }
 
 void MeteorShowerPlugin::loop()
@@ -29,21 +45,23 @@ void MeteorShowerPlugin::loop()
   for (uint8_t i = 0; i < kMeteorCount; i++)
   {
     Meteor &meteor = meteors[i];
-    meteor.x += meteor.vx;
-    meteor.y += meteor.vy;
+    meteor.x++;
+    meteor.y++;
 
-    if (meteor.x > 18.0f || meteor.y > 18.0f)
+    if (meteor.x - (kTrailLength - 1) >= COLS || meteor.y - (kTrailLength - 1) >= ROWS)
     {
       resetMeteor(meteor);
     }
 
-    for (uint8_t t = 0; t < 4; t++)
+    for (uint8_t t = 0; t < kTrailLength; t++)
     {
-      int tx = static_cast<int>(meteor.x - meteor.vx * t + 0.5f);
-      int ty = static_cast<int>(meteor.y - meteor.vy * t + 0.5f);
-      if (tx >= 0 && tx < 16 && ty >= 0 && ty < 16)
+      const int8_t tx = meteor.x - t;
+      const int8_t ty = meteor.y - t;
+      if (tx >= 0 && tx < COLS && ty >= 0 && ty < ROWS)
       {
+        // a dimmer tail point can round onto a brighter pixel, keep the brighter one
         uint8_t brightness = static_cast<uint8_t>(230 - t * 50);
+        brightness = max(brightness, Screen.getBufferIndex(ty * COLS + tx));
         Screen.setPixel(static_cast<uint8_t>(tx), static_cast<uint8_t>(ty), 1, brightness);
       }
     }

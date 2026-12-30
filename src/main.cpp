@@ -17,52 +17,51 @@
 #endif
 
 #include "PluginManager.h"
+#include "brightness_schedule.h"
 #include "config.h"
+#include "local_config.h"
 #include "scheduler.h"
+#include "timing.h"
 
-#include "plugins/ArtNet.h"
+#if defined(ENABLE_AUDIO_WAVE) && ENABLE_AUDIO_WAVE
+#include "plugins/AudioWavePlugin.h"
+#endif
 #include "plugins/Blob.h"
-#include "plugins/BreakoutPlugin.h"
 #include "plugins/BubblesPlugin.h"
-#include "plugins/CheckerboardPlugin.h"
 #include "plugins/CirclePlugin.h"
-#include "plugins/CometPlugin.h"
-#include "plugins/DDPPlugin.h"
-#include "plugins/DrawPlugin.h"
-#include "plugins/FirefliesPlugin.h"
+#include "plugins/ConstellationsPlugin.h"
 #include "plugins/FireworkPlugin.h"
 #include "plugins/LinesPlugin.h"
-#include "plugins/RainPlugin.h"
-#include "plugins/ScanlinesPlugin.h"
-#include "plugins/SnakePlugin.h"
-#include "plugins/SparkleFieldPlugin.h"
-#include "plugins/SpiralPlugin.h"
+#include "plugins/MatrixRainPlugin.h"
+#include "plugins/MeteorShowerPlugin.h"
 #include "plugins/StarsPlugin.h"
-#include "plugins/TickingClockPlugin.h"
-#include "plugins/WaveBarsPlugin.h"
 #include "plugins/WavePlugin.h"
 
 #ifdef ENABLE_SERVER
-#include "plugins/BigClockPlugin.h"
+#if ENABLE_WL_CLOCK
+#include "plugins/WLClockPlugin.h"
+#endif
 #include "plugins/WeatherPlugin.h"
-// #include "plugins/AnimationPlugin.h"
-// #include "plugins/ClockPlugin.h"
-#include "plugins/TransportPlugin.h"
 #endif
 
 #include "asyncwebserver.h"
 #include "messages.h"
+#include "mqtt.h"
 #include "ota.h"
 #include "screen.h"
-#include "secrets.h"
-#include "vassecrets.h"
 #include "websocket.h"
+#if ENABLE_ADAFRUIT_MQTT
 #include <PubSubClient.h>
+#endif
 
+#if ENABLE_ADAFRUIT_MQTT
 // MQTT Stuff
-WiFiClientSecure wifiClient;
-PubSubClient mqttClient(wifiClient);
-// Transport Stuff
+WiFiClientSecure wifiClientIO;
+PubSubClient mqttClient(wifiClientIO);
+char mqttClientId[40] = {0};
+unsigned long lastMqttConnectionAttempt = 0;
+unsigned long mqttReconnectionBackoff = 5000;
+const unsigned long maxMqttReconnectionBackoff = 300000;
 
 const char *ROOT_CA = R"EOF(
 -----BEGIN CERTIFICATE-----
@@ -102,6 +101,10 @@ jjxDah2nGN59PRbxYvnKkKj9
 )EOF";
 
 volatile uint8_t mqtt_value = 0;
+volatile bool mqttPluginChangePending = false;
+volatile uint8_t mqttBrightnessPercent = 0;
+volatile bool mqttBrightnessChangePending = false;
+#endif
 
 BfButton btn(BfButton::STANDALONE_DIGITAL, PIN_BUTTON, true, LOW);
 
@@ -116,11 +119,43 @@ volatile SYSTEM_STATUS currentStatus = NONE;
 #endif
 WiFiManager wifiManager;
 
+// SNTP stores the pointer it is given instead of copying the string, so these
+// have to outlive the configTzTime() call below.
+String ntpServer;
+String tzInfo;
+
 unsigned long lastConnectionAttempt = 0;
 const unsigned long connectionInterval = 10000;
 unsigned long reconnectionBackoff = 5000;            // Start with 5 seconds
 const unsigned long maxReconnectionBackoff = 300000; // Max 5 minutes
 uint8_t reconnectionAttempts = 0;
+
+// Replaces the DNS servers handed out by DHCP while keeping DHCP for the IP
+// itself. A DHCP lease renewal resets them, so this is re-applied from loop().
+void applyDnsOverride()
+{
+#if defined(ESP32) && defined(DNS_OVERRIDE_1)
+  if (WiFi.status() != WL_CONNECTED)
+  {
+    return;
+  }
+
+  IPAddress dns1;
+  dns1.fromString(DNS_OVERRIDE_1);
+  if (WiFi.dnsIP(0) == dns1)
+  {
+    return;
+  }
+
+  WiFi.STA.dnsIP(0, dns1);
+#ifdef DNS_OVERRIDE_2
+  IPAddress dns2;
+  dns2.fromString(DNS_OVERRIDE_2);
+  WiFi.STA.dnsIP(1, dns2);
+#endif
+  Serial.printf("DNS set to %s\n", WiFi.dnsIP(0).toString().c_str());
+#endif
+}
 
 void connectToWiFi()
 {
@@ -171,56 +206,200 @@ void connectToWiFi()
     ESP.restart();
   }
 
+  applyDnsOverride();
+
   lastConnectionAttempt = millis();
 }
 
+#if ENABLE_ADAFRUIT_MQTT
 void mqttCallback(char *topic, byte *payload, unsigned int length)
 {
+  (void)topic;
+
   // Payload is NOT null-terminated
-  char value[8] = {0};
+  char value[32] = {0};
   memcpy(value, payload, min(length, sizeof(value) - 1));
 
-  // Convert to int (your 1 byte)
-  mqtt_value = atoi(value);
-  if (currentStatus != LOADING)
+  const char *number = value;
+  bool isBrightnessCommand = false;
+  if (strncmp(value, "mode:", 5) == 0)
   {
-    Scheduler.clearSchedule();
-    pluginManager.setActivePluginById(mqtt_value);
+    number += 5;
+  }
+  else if (strncmp(value, "brightness:", 11) == 0)
+  {
+    number += 11;
+    isBrightnessCommand = true;
+  }
+
+  char *end = nullptr;
+  const long requestedValue = strtol(number, &end, 10);
+  if (end == number || *end != '\0')
+  {
+    Serial.printf("[MQTT] Ignoring invalid command: %s\n", value);
+    return;
+  }
+
+  if (isBrightnessCommand)
+  {
+    if (requestedValue < 0 || requestedValue > 100)
+    {
+      Serial.printf("[MQTT] Ignoring invalid brightness percentage: %ld\n", requestedValue);
+      return;
+    }
+
+    mqttBrightnessPercent = static_cast<uint8_t>(requestedValue);
+    mqttBrightnessChangePending = true;
+    Serial.printf("[MQTT] Queued brightness: %u%%\n", static_cast<unsigned>(mqttBrightnessPercent));
+    return;
+  }
+
+  const long requestedPlugin = requestedValue;
+  if (requestedPlugin < 1 || (requestedPlugin > static_cast<long>(pluginManager.getNumPlugins()) &&
+                              requestedPlugin != AMBIANCE_MODE_ID))
+  {
+    Serial.printf("[MQTT] Ignoring invalid plugin id: %s\n", value);
+    return;
+  }
+
+  mqtt_value = static_cast<uint8_t>(requestedPlugin);
+  mqttPluginChangePending = true;
+  Serial.printf("[MQTT] Queued plugin id: %u\n", static_cast<unsigned>(mqtt_value));
+}
+
+void processPendingMqttBrightnessChange()
+{
+  if (!mqttBrightnessChangePending)
+  {
+    return;
+  }
+
+  const uint8_t requestedPercent = mqttBrightnessPercent;
+  mqttBrightnessChangePending = false;
+  const uint8_t brightness =
+      static_cast<uint8_t>((static_cast<uint16_t>(requestedPercent) * MAX_BRIGHTNESS + 50U) / 100U);
+  Screen.setBaseBrightness(brightness, true);
+  ScheduledBrightness.update();
+  Serial.printf("[MQTT] Set brightness to %u%% (%u/%u)\n",
+                static_cast<unsigned>(requestedPercent),
+                static_cast<unsigned>(brightness),
+                static_cast<unsigned>(MAX_BRIGHTNESS));
+#ifdef ENABLE_SERVER
+  sendInfo();
+#endif
+}
+
+void processPendingMqttPluginChange()
+{
+  if (!mqttPluginChangePending || currentStatus != NONE)
+  {
+    return;
+  }
+
+  const uint8_t requestedPlugin = mqtt_value;
+  mqttPluginChangePending = false;
+
+  if (Scheduler.setActiveModeById(requestedPlugin))
+  {
+    Serial.printf("[MQTT] Activated plugin id: %u\n", static_cast<unsigned>(requestedPlugin));
+#ifdef ENABLE_SERVER
+    sendInfo();
+#endif
+  }
+  else
+  {
+    Serial.printf("[MQTT] Could not activate plugin id: %u\n",
+                  static_cast<unsigned>(requestedPlugin));
   }
 }
-void connectMQTT()
+
+void configureMQTT()
 {
   mqttClient.setServer(MQTT_server, MQTT_port);
   mqttClient.setCallback(mqttCallback);
+  mqttClient.setSocketTimeout(5);
 
-  while (!mqttClient.connected())
+#ifdef ESP32
+  const uint16_t chipId = static_cast<uint16_t>(ESP.getEfuseMac());
+#else
+  const uint16_t chipId = static_cast<uint16_t>(ESP.getChipId());
+#endif
+  snprintf(mqttClientId, sizeof(mqttClientId), "%s-%04X", WIFI_HOSTNAME, chipId);
+}
+
+void maintainMQTT()
+{
+  if (WiFi.status() != WL_CONNECTED)
   {
-    if (mqttClient.connect("esp32-client", // client ID (can be anything)
-                           MQTT_username,  // MQTT username
-                           MQTT_key        // MQTT password
-                           ))
-    {
+    return;
+  }
 
-      // Subscribe once connected
-      mqttClient.subscribe(MQTT_topic);
-    }
-    else
-    {
-      Serial.println("mqttSetupFail");
-    }
+  if (mqttClient.connected())
+  {
+    mqttClient.loop();
+    return;
+  }
+
+  const unsigned long now = millis();
+  if (now - lastMqttConnectionAttempt < mqttReconnectionBackoff)
+  {
+    return;
+  }
+
+  lastMqttConnectionAttempt = now;
+  Serial.printf("[MQTT] Connecting as %s...\n", mqttClientId);
+
+  if (mqttClient.connect(mqttClientId, MQTT_username, MQTT_key))
+  {
+    mqttClient.subscribe(MQTT_topic);
+    mqttReconnectionBackoff = 5000;
+    Serial.println("[MQTT] Connected");
+  }
+  else
+  {
+    Serial.printf("[MQTT] Connection failed, state=%d\n", mqttClient.state());
+    mqttReconnectionBackoff = min(mqttReconnectionBackoff * 2, maxMqttReconnectionBackoff);
   }
 }
-void setupTLS()
+#endif
+
+// Holding the button while powering on for WIFI_RESET_HOLD_MS clears the
+// stored WiFi credentials, so the WiFiManager setup portal starts afterwards.
+void checkWiFiResetOnBoot()
 {
-  wifiClient.setInsecure(); // Skip CA validation
-  // wifiClient.setCACert(ROOT_CA);
+  if (digitalRead(PIN_BUTTON) != LOW)
+  {
+    return;
+  }
+
+  Serial.println("Button held on boot, keep holding to reset WiFi...");
+  const unsigned long start = millis();
+  while (millis() - start < WIFI_RESET_HOLD_MS)
+  {
+    if (digitalRead(PIN_BUTTON) != LOW)
+    {
+      Serial.println("Button released, WiFi reset cancelled");
+      return;
+    }
+    delay(10);
+  }
+
+  Serial.println("Resetting WiFi settings");
+  wifiManager.resetSettings();
 }
+
 void pressHandler(BfButton *btn, BfButton::press_pattern_t pattern)
 {
   switch (pattern)
   {
   case BfButton::SINGLE_PRESS:
-    if (currentStatus != LOADING)
+    // a press only wakes a display that was switched off remotely
+    if (!Screen.isPowered())
+    {
+      Screen.setPower(true);
+      sendInfo();
+    }
+    else if (currentStatus != LOADING)
     {
       Scheduler.clearSchedule();
       pluginManager.activateNextPlugin();
@@ -228,7 +407,12 @@ void pressHandler(BfButton *btn, BfButton::press_pattern_t pattern)
     break;
 
   case BfButton::LONG_PRESS:
-    if (currentStatus != LOADING)
+    if (!Screen.isPowered())
+    {
+      Screen.setPower(true);
+      sendInfo();
+    }
+    else if (currentStatus != LOADING)
     {
       pluginManager.activatePersistedPlugin();
     }
@@ -244,6 +428,23 @@ void baseSetup()
   pinMode(PIN_CLOCK, OUTPUT);
   pinMode(PIN_DATA, OUTPUT);
   pinMode(PIN_ENABLE, OUTPUT);
+  // BfButton sets the pull-up in its global constructor, which runs before
+  // the core is initialised and can get lost; apply it again here.
+  pinMode(PIN_BUTTON, INPUT_PULLUP);
+
+#ifndef ESP8266
+  // Keep the matrix dark until Screen.setup(): the shift registers hold random data
+  // after power-on, which would light LEDs at full current during WiFi start-up.
+  digitalWrite(PIN_ENABLE, HIGH);
+#endif
+  digitalWrite(PIN_LATCH, LOW);
+  for (int i = 0; i < ROWS * COLS; i++)
+  {
+    digitalWrite(PIN_DATA, LOW);
+    digitalWrite(PIN_CLOCK, HIGH);
+    digitalWrite(PIN_CLOCK, LOW);
+  }
+  digitalWrite(PIN_LATCH, HIGH);
 
 #if !defined(ESP32) && !defined(ESP8266)
   Screen.setup();
@@ -254,63 +455,47 @@ void baseSetup()
 
 // server
 #ifdef ENABLE_SERVER
+  checkWiFiResetOnBoot();
   connectToWiFi();
 
   // set time server using config values
-  configTzTime(config.getTzInfo().c_str(), config.getNtpServer().c_str());
+  // NOTE: lwIP SNTP stores the server-name pointer without copying it, so the
+  // String must outlive this call. Keep them static so their buffers persist.
+  static String tzInfo = config.getTzInfo();
+  static String ntpServer = config.getNtpServer();
+  configTzTime(tzInfo.c_str(), ntpServer.c_str());
 
   initOTA(server);
   initWebsocketServer(server);
   initWebServer();
 #endif
+#ifdef ENABLE_MQTT
+  initMqtt();
+#endif
 
-  /*// pluginManager.addPlugin(new DrawPlugin());
-  // pluginManager.addPlugin(new BreakoutPlugin());
-  // pluginManager.addPlugin(new SnakePlugin());
-  // pluginManager.addPlugin(new BlobPlugin());
-  // pluginManager.addPlugin(new GameOfLifePlugin());
-  // Order of plugin IDs, starting from 1 (0 is reserved for no plugin):
-  // stars 1
-  // lines 2
-  // circle 3
-  // rain 4
-  // firework 5
-  // clock 6
-  // weather 7
-  // custom 8
-  */
+  // Keep this customized registry in its historical order. Plugin IDs are
+  // persisted by the scheduler and active-plugin storage, so reordering this
+  // list silently changes the user's saved selections.
   pluginManager.addPlugin(new StarsPlugin());
   pluginManager.addPlugin(new LinesPlugin());
   pluginManager.addPlugin(new CirclePlugin());
-  pluginManager.addPlugin(new RainPlugin());
   pluginManager.addPlugin(new MatrixRainPlugin());
   pluginManager.addPlugin(new FireworkPlugin());
-  pluginManager.addPlugin(new BlobPlugin());
-  pluginManager.addPlugin(new SpiralPlugin());
-  pluginManager.addPlugin(new WavePlugin());
-  pluginManager.addPlugin(new CheckerboardPlugin());
-  pluginManager.addPlugin(new RadarPlugin());
-  pluginManager.addPlugin(new BubblesPlugin());
-  pluginManager.addPlugin(new CometPlugin());
-  pluginManager.addPlugin(new FirefliesPlugin());
-  pluginManager.addPlugin(new MeteorShowerPlugin());
-  pluginManager.addPlugin(new ScanlinesPlugin());
-  pluginManager.addPlugin(new SparkleFieldPlugin());
-  pluginManager.addPlugin(new WaveBarsPlugin());
 
 #ifdef ENABLE_SERVER
-  pluginManager.addPlugin(new BigClockPlugin());
-  pluginManager.addPlugin(new WeatherPlugin());
-  pluginManager.addPlugin(new TransportPlugin());
-
-  // pluginManager.addPlugin(new ClockPlugin());
-  // pluginManager.addPlugin(new PongClockPlugin());
-  // pluginManager.addPlugin(new TickingClockPlugin());
-  // pluginManager.addPlugin(new AnimationPlugin());
-  // pluginManager.addPlugin(new DDPPlugin());
-  // pluginManager.addPlugin(new ArtNetPlugin());
+#if ENABLE_WL_CLOCK
+  pluginManager.addPlugin(new WLClockPlugin());
 #endif
-
+  pluginManager.addPlugin(new WeatherPlugin());
+#endif
+  pluginManager.addPlugin(new BlobPlugin());
+  pluginManager.addPlugin(new WavePlugin());
+  pluginManager.addPlugin(new BubblesPlugin());
+  pluginManager.addPlugin(new MeteorShowerPlugin());
+#if defined(ENABLE_AUDIO_WAVE) && ENABLE_AUDIO_WAVE
+  pluginManager.addPlugin(new AudioWavePlugin());
+#endif
+  pluginManager.addPlugin(new ConstellationsPlugin());
   Screen.clear();
   pluginManager.init();
   Scheduler.init();
@@ -318,24 +503,74 @@ void baseSetup()
   btn.onPress(pressHandler).onDoublePress(pressHandler).onPressFor(pressHandler, 1000);
 }
 
+// everything that draws or switches plugins, run from the same task as the
+// active plugin so two tasks never write the screen buffer at the same time
+void runScreenJobs()
+{
+  static uint8_t jobCounter = 0;
+
+  if (currentStatus == NONE)
+  {
+    Scheduler.update();
+    ScheduledBrightness.update();
+
+    if ((jobCounter++ & 0x03) == 0)
+    {
+      Messages.scrollMessageEveryMinute();
+    }
+  }
+}
+
 #ifdef ESP32
 TaskHandle_t screenDrawingTaskHandle = NULL;
 
 void screenDrawingTask(void *parameter)
 {
-  Screen.setup();
+  ScheduledBrightness.init();
   for (;;)
   {
+    runScreenJobs();
     pluginManager.runActivePlugin();
     vTaskDelay(1);
   }
 }
 
+TaskHandle_t buttonTaskHandle = NULL;
+
+// Polls the button in its own task so it keeps working while loop() is
+// blocked, e.g. by WiFiManager (re)connecting or its config portal.
+void buttonTask(void *parameter)
+{
+  for (;;)
+  {
+    btn.read();
+    vTaskDelay(pdMS_TO_TICKS(5));
+  }
+}
+
 void setup()
 {
+  // started before baseSetup() so it runs during the blocking WiFi connect;
+  // press callbacks are only registered at the end of baseSetup()
+  pinMode(PIN_BUTTON, INPUT_PULLUP);
+  xTaskCreatePinnedToCore(buttonTask,
+                          "buttonTask",
+                          4096,
+                          NULL,
+                          1,
+                          &buttonTaskHandle,
+                          ARDUINO_RUNNING_CORE);
   baseSetup();
-  setupTLS();
-  connectMQTT();
+#if ENABLE_ADAFRUIT_MQTT
+  wifiClientIO.setCACert(adafruit_ca); // AdafruitIO CA setup for secure MQTT
+  wifiClientIO.setHandshakeTimeout(5);
+  configureMQTT();
+#endif
+  // the timer interrupt is bound to the core it is created on, keep it on
+  // core 1 so WiFi interrupts on core 0 do not delay it and jitter the PWM
+  Screen.setup();
+  // from here on plugin switches and websocket hooks are handed to the screen task
+  pluginManager.enableScreenTask();
   xTaskCreatePinnedToCore(screenDrawingTask,
                           "screenDrawingTask",
                           10000,
@@ -346,43 +581,30 @@ void setup()
 }
 #endif
 #ifdef ESP8266
-void screenDrawingTask()
-{
-  Screen.setup();
-  pluginManager.runActivePlugin();
-  yield();
-}
-
 void setup()
 {
   baseSetup();
+  // nothing called the old screenDrawingTask(), so the screen never started
+  Screen.setup();
+  ScheduledBrightness.init();
   Scheduler.start();
 }
 #endif
 
 void loop()
 {
-  static uint8_t taskCounter = 0;
-
+#ifndef ESP32
   btn.read();
+#endif
 
 #ifdef ENABLE_SERVER
   ElegantOTA.loop();
 #endif
 
-#if !defined(ESP32) && !defined(ESP8266)
+#ifndef ESP32
+  runScreenJobs();
   pluginManager.runActivePlugin();
 #endif
-
-  if (currentStatus == NONE)
-  {
-    Scheduler.update();
-
-    if ((taskCounter & 0x03) == 0)
-    {
-      Messages.scrollMessageEveryMinute();
-    }
-  }
 
   // Check WiFi less frequently with exponential backoff
   if (WiFi.status() != WL_CONNECTED)
@@ -406,23 +628,38 @@ void loop()
       reconnectionAttempts = 0;
       reconnectionBackoff = 5000;
     }
+    // a DHCP renewal can reset the DNS servers, a check every few seconds is enough
+    static NonBlockingDelay dnsTimer;
+    if (dnsTimer.isReady(5000))
+    {
+      applyDnsOverride();
+    }
   }
 
-  // MQTT Loop stuff
-  if (!mqttClient.connected())
-  {
-    connectMQTT();
-  }
-  mqttClient.loop();
-  //
-  taskCounter++;
-  if (taskCounter > 16)
-  {
-    taskCounter = 0;
-  }
+#if ENABLE_ADAFRUIT_MQTT
+  maintainMQTT();
+  processPendingMqttBrightnessChange();
+  processPendingMqttPluginChange();
+#endif
 
 #ifdef ENABLE_SERVER
-  cleanUpClients();
+  static unsigned long lastLiveFrameMillis = 0;
+  const unsigned long currentMillis = millis();
+  if (currentMillis - lastLiveFrameMillis >= 100)
+  {
+    lastLiveFrameMillis = currentMillis;
+    sendLiveFrame();
+  }
+
+#ifdef ENABLE_MQTT
+  mqttLoop();
+#endif
+
+  static NonBlockingDelay cleanupTimer;
+  if (cleanupTimer.isReady(1000))
+  {
+    cleanUpClients();
+  }
 #endif
 #ifdef ESP32
   vTaskDelay(1);
