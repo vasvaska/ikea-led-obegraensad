@@ -34,7 +34,7 @@ export const App: Component = () => {
       | "brightness"
       | "goldelay"
       | "audiowave",
-    data?: Record<string, string | number> | { data: number[] },
+    data?: Record<string, string | number | boolean> | { data: number[] },
   ) =>
     actions.send(
       JSON.stringify({
@@ -107,6 +107,10 @@ export const App: Component = () => {
     wsMessage("persist-plugin");
     toast(`Current mode set as default`, 1500);
   };
+  const handleAudioWaveAutoAdjustChange = (enabled: boolean) => {
+    actions.setAudioWaveAutoAdjust(enabled);
+    wsMessage("audiowave", { autoAdjust: enabled });
+  };
   const handleAudioWaveGainChange = (value: number, shouldSend = false) => {
     actions?.setAudioWaveGain(value);
     if (shouldSend) wsMessage("audiowave", { gain: value });
@@ -116,6 +120,10 @@ export const App: Component = () => {
     if (shouldSend) wsMessage("audiowave", { noiseFloor: value });
   };
 
+  const handleAudioWaveContrastChange = (value: number, shouldSend = false) => {
+    actions.setAudioWaveContrast(value);
+    if (shouldSend) wsMessage("audiowave", { contrast: value });
+  };
   const handleAudioWaveGradientChange = (value: number, shouldSend = false) => {
     actions?.setAudioWaveGradient(value);
     if (shouldSend) wsMessage("audiowave", { gradient: value });
@@ -244,8 +252,10 @@ export const App: Component = () => {
           onArtnetChange={handleArtnetUniverseChange}
           onGOLDelayChange={handleGOLDelayChange}
           onPersistPlugin={handlePersistPlugin}
+          onAudioWaveAutoAdjustChange={handleAudioWaveAutoAdjustChange}
           onAudioWaveGainChange={handleAudioWaveGainChange}
           onAudioWaveNoiseFloorChange={handleAudioWaveNoiseFloorChange}
+          onAudioWaveContrastChange={handleAudioWaveContrastChange}
           onAudioWaveGradientChange={handleAudioWaveGradientChange}
         />
       }

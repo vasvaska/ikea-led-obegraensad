@@ -10,7 +10,9 @@ AudioWavePlugin::AudioWavePlugin()
 
 AudioWavePlugin::~AudioWavePlugin()
 {
-  teardownI2S_();
+  teardown();
+  if (mutex_)
+    vSemaphoreDelete(mutex_);
 }
 
 const char* AudioWavePlugin::getName() const
@@ -35,18 +37,33 @@ float AudioWavePlugin::getGradient() const
 
 void AudioWavePlugin::setup()
 {
+  // Keep the mutex for the plugin's lifetime: websocket callbacks may arrive
+  // while the scheduler deactivates this plugin.
+  if (!mutex_)
+    mutex_ = xSemaphoreCreateMutex();
+  if (!mutex_)
+    return;
+  xSemaphoreTake(mutex_, portMAX_DELAY);
   memset(history_, 0, sizeof(history_));
   smoothedRMS_ = 0.0f;
   peakRMS_ = 0.01f;
+  autoLevel_.reset();
+  rawRMS_ = amplitude_ = 0.0f;
+  sampleCount_ = drainedReads_ = lastSampleGapUs_ = maxSampleGapUs_ = 0;
+  lastSampleMicros_ = micros();
+  lastFrameMillis_ = millis();
 #ifdef ENABLE_STORAGE
   storage.begin("led-wall");
   gain_ = storage.getFloat("gain", gain_);
   noiseFloor_ = storage.getFloat("noiseFloor", noiseFloor_);
-  gradient_ = storage.getFloat("gradient", gradient_);
+  gradient_ = fmaxf(0.01f, fminf(3.0f, storage.getFloat("gradient", gradient_)));
+  contrast_ = fmaxf(0.01f, fminf(3.0f, storage.getFloat("audioContrast", contrast_)));
+  autoAdjust_ = storage.getBool("audioAuto", true);
   storage.end();
 #endif
   setupI2S_();
-  mutex_ = xSemaphoreCreateMutex();
+  lastSampleMicros_ = micros();
+  xSemaphoreGive(mutex_);
 }
 
 void AudioWavePlugin::teardown()
@@ -57,8 +74,6 @@ void AudioWavePlugin::teardown()
   if (mutex_)
   {
     xSemaphoreGive(mutex_);
-    vSemaphoreDelete(mutex_);
-    mutex_ = nullptr;
   }
 }
 
@@ -70,24 +85,50 @@ void AudioWavePlugin::loop()
     return;
 
   size_t bytesRead = 0;
-  esp_err_t err =
-      i2s_channel_read(rxChan_,
-                       (void*)i2sBuf_,
-                       AUDIO_WAVE_BUF_SIZE * sizeof(int32_t),
-                       &bytesRead,
-                       pdMS_TO_TICKS(20) // 20 ms timeout — non-blocking enough for the plugin loop
-      );
+  i2s_channel_read(rxChan_,
+                   (void*)i2sBuf_,
+                   AUDIO_WAVE_BUF_SIZE * sizeof(int32_t),
+                   &bytesRead,
+                   20 // API timeout is in milliseconds
+  );
 
-  if (err != ESP_OK || bytesRead < sizeof(int32_t))
+  if (bytesRead < sizeof(int32_t))
   {
     xSemaphoreGive(mutex_);
     return;
   }
 
+  // If rendering/network work delayed us, discard queued older blocks and
+  // analyse the freshest available audio. Keep a full RMS window even when a
+  // non-blocking read returns only part of a block (important for bass energy).
   int samplesRead = (int)(bytesRead / sizeof(int32_t));
+  int32_t latest[AUDIO_WAVE_BUF_SIZE];
+  for (int attempt = 0; attempt < 4; ++attempt)
+  {
+    size_t latestBytes = 0;
+    i2s_channel_read(rxChan_, latest, sizeof(latest), &latestBytes, 0);
+    const int newSamples = (int)(latestBytes / sizeof(int32_t));
+    if (newSamples == 0)
+      break;
+    const int keep = std::min(samplesRead, AUDIO_WAVE_BUF_SIZE - newSamples);
+    memmove(i2sBuf_, i2sBuf_ + samplesRead - keep, keep * sizeof(int32_t));
+    memcpy(i2sBuf_ + keep, latest, newSamples * sizeof(int32_t));
+    samplesRead = keep + newSamples;
+    ++drainedReads_;
+  }
 
-  // 1. RMS with gain applied (vectorised on S3 via esp-dsp)
-  float rms = computeRMS_(samplesRead) * gain_;
+  const unsigned long now = micros();
+  lastSampleGapUs_ = now - lastSampleMicros_;
+  maxSampleGapUs_ = std::max(maxSampleGapUs_, lastSampleGapUs_);
+  ++sampleCount_;
+  const float dt = fminf(0.1f, lastSampleGapUs_ * 0.000001f);
+  lastSampleMicros_ = now;
+  rawRMS_ = computeRMS_(samplesRead);
+  // Keep learning while in manual mode, making an automatic/manual switch smooth.
+  const float automaticAmplitude = autoLevel_.process(rawRMS_, dt);
+
+  // Legacy manual processing keeps the saved gain/noise-floor settings usable.
+  float rms = rawRMS_ * gain_;
 
   // 2. Subtract noise floor
   rms -= noiseFloor_;
@@ -118,12 +159,14 @@ void AudioWavePlugin::loop()
   if (normalised > 1.0f)
     normalised = 1.0f;
 
-  // 6. Scroll history left, push new amplitude column on the right
-  if (++frameCounter_ >= frameSkip_)
+  amplitude_ = autoAdjust_ ? automaticAmplitude : normalised;
+
+  // Scroll at a stable 30 fps, independent of audio read/task timing.
+  if (millis() - lastFrameMillis_ >= 33)
   {
-    frameCounter_ = 0;
+    lastFrameMillis_ = millis();
     memmove(&history_[0], &history_[1], (COLS - 1) * sizeof(float));
-    history_[COLS - 1] = normalised;
+    history_[COLS - 1] = amplitude_;
     // 7. Render
     renderToScreen_();
   }
@@ -132,34 +175,77 @@ void AudioWavePlugin::loop()
 
 // ─── Websocket hook ────────────────────────────────────────────────────────
 
+void AudioWavePlugin::appendStatus(JsonDocument& response)
+{
+  if (mutex_ && xSemaphoreTake(mutex_, pdMS_TO_TICKS(50)) != pdTRUE)
+    return;
+  response["audioWaveGain"] = gain_;
+  response["audioWaveNoiseFloor"] = noiseFloor_;
+  response["audioWaveGradient"] = gradient_;
+  response["audioWaveContrast"] = contrast_;
+  response["audioWaveAutoAdjust"] = autoAdjust_;
+  response["audioWaveRawRMS"] = rawRMS_;
+  response["audioWaveLearnedFloor"] = autoLevel_.noiseFloor();
+  response["audioWaveReference"] = autoLevel_.reference();
+  response["audioWaveBaseline"] = autoLevel_.baseline();
+  response["audioWaveWindowRMS"] = autoLevel_.windowRMS();
+  response["audioWavePendingUpSeconds"] = autoLevel_.aboveSeconds();
+  response["audioWavePendingDownSeconds"] = autoLevel_.belowSeconds();
+  response["audioWaveBaselineChanges"] = autoLevel_.baselineChanges();
+  response["audioWaveAmplitude"] = amplitude_;
+  response["audioWaveSampleCount"] = sampleCount_;
+  response["audioWaveDrainedReads"] = drainedReads_;
+  response["audioWaveSampleGapMs"] = lastSampleGapUs_ * 0.001f;
+  response["audioWaveMaxSampleGapMs"] = maxSampleGapUs_ * 0.001f;
+  response["audioWaveSampleAgeMs"] = i2sReady_ ? (micros() - lastSampleMicros_) * 0.001f : 0.0f;
+  if (mutex_)
+    xSemaphoreGive(mutex_);
+}
+
 void AudioWavePlugin::websocketHook(JsonDocument& request)
 {
-  if (!request["gain"].isNull())
+  const char* event = request["event"] | "";
+  if (strcmp(event, "audiowave") != 0 || !mutex_ ||
+      xSemaphoreTake(mutex_, pdMS_TO_TICKS(50)) != pdTRUE)
+    return;
+
+  bool changed = false;
+  if (request["autoAdjust"].is<bool>())
   {
-    float v = request["gain"].as<float>();
-    if (v >= 0.01f && v <= 2.0f)
-      gain_ = v;
+    const bool value = request["autoAdjust"].as<bool>();
+    changed = changed || value != autoAdjust_;
+    autoAdjust_ = value;
   }
-  if (!request["noiseFloor"].isNull())
-  {
-    float v = request["noiseFloor"].as<float>();
-    if (v >= 0.0f && v <= 0.5f)
-      noiseFloor_ = v;
-  }
-  if (!request["gradient"].isNull())
-  {
-    float v = request["gradient"].as<float>();
-    if (v >= 0.0f && v <= 3.0f)
+  auto update = [&](const char* key, float& current, float low, float high) {
+    if (!request[key].is<float>())
+      return;
+    const float value = request[key].as<float>();
+    if (isfinite(value) && value >= low && value <= high && value != current)
     {
-      gradient_ = v;
+      current = value;
+      changed = true;
     }
-  }
+  };
+  update("gain", gain_, 0.01f, 2.0f);
+  update("noiseFloor", noiseFloor_, 0.0f, 0.5f);
+  update("gradient", gradient_, 0.01f, 3.0f);
+  update("contrast", contrast_, 0.01f, 3.0f);
 #ifdef ENABLE_STORAGE
-  storage.begin("led-wall");
-  storage.putFloat("gain", gain_);
-  storage.putFloat("noiseFloor", noiseFloor_);
-  storage.putFloat("gradient", gradient_);
-  storage.end();
+  if (changed)
+  {
+    storage.begin("led-wall");
+    storage.putFloat("gain", gain_);
+    storage.putFloat("noiseFloor", noiseFloor_);
+    storage.putFloat("gradient", gradient_);
+    storage.putFloat("audioContrast", contrast_);
+    storage.putBool("audioAuto", autoAdjust_);
+    storage.end();
+  }
+#endif
+  xSemaphoreGive(mutex_);
+#ifdef ENABLE_SERVER
+  // Also serves as an on-demand diagnostics snapshot. Learned values stay in RAM.
+  sendInfo();
 #endif
 }
 
@@ -357,36 +443,16 @@ float AudioWavePlugin::computeRMS_(int samples)
 
 // ─── Rendering ────────────────────────────────────────────────────────────
 
-uint8_t AudioWavePlugin::pixelBrightness_(int dist, float normAmp)
-{
-  // S = number of active pixels on each side (0–8)
-  int S = (int)(normAmp * (float)(ROWS / 2));
-  if (S == 0 || dist >= S)
-    return 0;
-
-  // Single active pixel — full brightness
-  if (S == 1)
-    return 255;
-
-  // gradient_ = 0 → pure on/off
-  if (gradient_ < 0.01f)
-    return MAX_BRIGHTNESS;
-
-  // Normalised position: 0.0 (brightest) → 1.0 (dimmest)
-  float t = (float)dist / (float)(S - 1);
-
-  // Gamma-corrected brightness: B = 255 * (1 - t)^gamma
-  return (uint8_t)((MAX_BRIGHTNESS)*powf(1.0f - t, gradient_));
-}
-
 void AudioWavePlugin::renderToScreen_()
 {
+  const uint8_t maxBrightness = Screen.getCurrentBrightness();
   for (int col = 0; col < COLS; col++)
   {
     float amp = history_[col];
     for (int dist = 0; dist < ROWS / 2; dist++)
     {
-      uint8_t bri = pixelBrightness_(dist, amp);
+      uint8_t bri =
+          audioWavePixelBrightness(dist, amp, gradient_, ROWS / 2, contrast_, maxBrightness);
       Screen.setPixel(col, (ROWS / 2 - 1) - dist, 1, bri);
       Screen.setPixel(col, (ROWS / 2) + dist, 1, bri);
     }

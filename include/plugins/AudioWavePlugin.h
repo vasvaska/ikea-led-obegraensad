@@ -2,6 +2,8 @@
 
 #if defined(ENABLE_AUDIO_WAVE) && ENABLE_AUDIO_WAVE
 
+#include "AudioAutoLevel.h"
+#include "AudioWaveEnvelope.h"
 #include "PluginManager.h"
 #include "driver/gpio.h"
 #include "driver/i2s_std.h" // new ESP-IDF I2S API (IDF >= 5.0 / Arduino core >= 3.x)
@@ -46,10 +48,14 @@ public:
   const char* getName() const override;
 
   // Websocket hook — runtime tuning via JSON:
-  //   { "gain":        <float 0.1–20.0> }  RMS multiplier before normalising
+  //   { "autoAdjust":  <bool> } continuous level adjustment (default true)
+  //   { "gain":        <float 0.01–2.0> } manual RMS multiplier
   //   { "noiseFloor":  <float 0.0–0.5> }  absolute RMS threshold subtracted before scaling
-  //   { "gradient":    <float 0.0–3.0> }  brightness falloff gamma
+  //   { "contrast":    <float 0.01–3.0> }  beat-to-gap brightness contrast
+  //   { "gradient":    <float 0.01–3.0> }  brightness falloff gamma
   void websocketHook(JsonDocument& request) override;
+
+  void appendStatus(JsonDocument& response);
 
   float getGain() const;
   float getNoiseFloor() const;
@@ -73,6 +79,16 @@ private:
   // ── Signal processing state ───────────────────────────────────────────
   float smoothedRMS_ = 0.0f;
   float peakRMS_ = 0.01f;
+  AudioAutoLevel autoLevel_;
+  bool autoAdjust_ = true;
+  float rawRMS_ = 0.0f;
+  float amplitude_ = 0.0f;
+  unsigned long lastSampleMicros_ = 0;
+  unsigned long lastFrameMillis_ = 0;
+  uint32_t sampleCount_ = 0;
+  uint32_t drainedReads_ = 0;
+  uint32_t lastSampleGapUs_ = 0;
+  uint32_t maxSampleGapUs_ = 0;
 
   // ── Scrolling history (internal SRAM — 64 bytes, hot every loop()) ────
   float history_[COLS];
@@ -81,13 +97,11 @@ private:
   float gain_ = 0.5f;
   float noiseFloor_ = 0.4f;
   float gradient_ = 2.2f;
+  float contrast_ = 1.6f;
 
   // ── Rendering ─────────────────────────────────────────────────────────
   void renderToScreen_();
-  uint8_t pixelBrightness_(int distFromCentre, float normAmp);
 
-  uint8_t frameSkip_ = 4; // ~30fps@4
-  uint8_t frameCounter_ = 0;
   // ── Concurrency control ───────────────────────────────────────────────
   SemaphoreHandle_t mutex_ = nullptr;
 };

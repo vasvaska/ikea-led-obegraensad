@@ -26,8 +26,10 @@ export interface StoreActions {
   setArtnetUniverse: (artnetUniverse: number) => void;
   setGOLDelay: (GOLDelay: number) => void;
   send: (message: string | ArrayBuffer) => void;
+  setAudioWaveAutoAdjust: (enabled: boolean) => void;
   setAudioWaveGain: (audioWaveGain: number) => void;
   setAudioWaveNoiseFloor: (audioWaveNoiseFloor: number) => void;
+  setAudioWaveContrast: (contrast: number) => void;
   setAudioWaveGradient: (audioWaveGradient: number) => void;
 }
 
@@ -46,9 +48,11 @@ export interface Store {
   connectionState: () => number;
   connectionStatus?: string;
   schedule: ScheduleItem[];
+  audioWaveAutoAdjust: boolean;
   audioWaveGain: number;
   audioWaveNoiseFloor: number;
   audioWaveGradient: number;
+  audioWaveContrast: number;
 }
 
 export interface IToastContext {

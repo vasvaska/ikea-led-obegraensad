@@ -36,9 +36,11 @@ const [mainStore, setStore] = createStore<Store>({
   connectionState: wsState,
   connectionStatus: connectionStatus[0],
   schedule: [],
+  audioWaveAutoAdjust: true,
   audioWaveGain: 0.5,
   audioWaveNoiseFloor: 0.4,
   audioWaveGradient: 2.2,
+  audioWaveContrast: 1.6,
 });
 
 const actions: StoreActions = {
@@ -54,9 +56,11 @@ const actions: StoreActions = {
   setLeds: (leds) => setStore("leds", leds),
   setSystemStatus: (systemStatus: SYSTEM_STATUS) => setStore("systemStatus", systemStatus),
   setSchedule: (items: ScheduleItem[]) => setStore("schedule", items),
+  setAudioWaveAutoAdjust: (enabled: boolean) => setStore("audioWaveAutoAdjust", enabled),
   setAudioWaveGain: (audioWaveGain: number) => setStore("audioWaveGain", audioWaveGain),
   setAudioWaveNoiseFloor: (audioWaveNoiseFloor: number) =>
     setStore("audioWaveNoiseFloor", audioWaveNoiseFloor),
+  setAudioWaveContrast: (contrast: number) => setStore("audioWaveContrast", contrast),
   setAudioWaveGradient: (audioWaveGradient: number) =>
     setStore("audioWaveGradient", audioWaveGradient),
   send: ws.send,
@@ -151,12 +155,20 @@ export const StoreProvider = (props?: { value?: Store; children?: JSX.Element })
               actions.setPlugin(json.plugin);
             }
 
+            if (isValidBoolean(json.audioWaveAutoAdjust)) {
+              actions.setAudioWaveAutoAdjust(json.audioWaveAutoAdjust);
+            }
+
             if (isValidNumber(json.audioWaveGain)) {
               actions.setAudioWaveGain(json.audioWaveGain);
             }
 
             if (isValidNumber(json.audioWaveNoiseFloor)) {
               actions.setAudioWaveNoiseFloor(json.audioWaveNoiseFloor);
+            }
+
+            if (isValidNumber(json.audioWaveContrast)) {
+              actions.setAudioWaveContrast(json.audioWaveContrast);
             }
 
             if (isValidNumber(json.audioWaveGradient)) {

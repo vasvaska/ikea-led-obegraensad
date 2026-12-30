@@ -26,8 +26,10 @@ interface SidebarProps {
   onArtnetChange: (value: number, shouldSend?: boolean) => void;
   onPersistPlugin: () => void;
   onGOLDelayChange: (value: number, shouldSend?: boolean) => void;
+  onAudioWaveAutoAdjustChange: (enabled: boolean) => void;
   onAudioWaveGainChange: (value: number, shouldSend?: boolean) => void;
   onAudioWaveNoiseFloorChange: (value: number, shouldSend?: boolean) => void;
+  onAudioWaveContrastChange: (value: number, shouldSend?: boolean) => void;
   onAudioWaveGradientChange: (value: number, shouldSend?: boolean) => void;
 }
 
@@ -179,56 +181,99 @@ export const Sidebar: Component<SidebarProps> = (props) => {
             <div class="my-6 border-t border-gray-200" />
             <SidebarSection title="Audio Wave">
               <div class="space-y-4">
-                <div class="space-y-1">
-                  <div class="flex justify-between text-xs text-gray-500">
-                    <span>Gain</span>
-                    <span>{store?.audioWaveGain?.toFixed(3)}×</span>
-                  </div>
+                <label class="flex items-center gap-2 text-sm text-gray-700">
                   <input
-                    type="range"
-                    min="1"
-                    max="200"
-                    value={Math.round((store?.audioWaveGain ?? 1.0) * 100)}
-                    class="w-full"
-                    onInput={(e) =>
-                      props.onAudioWaveGainChange(parseInt(e.currentTarget.value, 10) / 100)
-                    }
-                    onPointerUp={(e) =>
-                      props.onAudioWaveGainChange(parseInt(e.currentTarget.value, 10) / 100, true)
-                    }
+                    type="checkbox"
+                    checked={store.audioWaveAutoAdjust}
+                    onChange={(e) => props.onAudioWaveAutoAdjustChange(e.currentTarget.checked)}
                   />
-                  <div class="flex justify-between text-xs text-gray-400">
-                    <span>0.1×</span>
-                    <span>2×</span>
+                  Automatic adjustment
+                </label>
+                <p class="text-xs text-gray-500">
+                  Follows music volume and background sound continuously. Allow a few seconds to
+                  settle.
+                </p>
+                <Show when={!store.audioWaveAutoAdjust}>
+                  <div class="space-y-1">
+                    <div class="flex justify-between text-xs text-gray-500">
+                      <span>Gain</span>
+                      <span>{store?.audioWaveGain?.toFixed(3)}×</span>
+                    </div>
+                    <input
+                      type="range"
+                      min="1"
+                      max="200"
+                      value={Math.round((store?.audioWaveGain ?? 1.0) * 100)}
+                      class="w-full"
+                      onInput={(e) =>
+                        props.onAudioWaveGainChange(parseInt(e.currentTarget.value, 10) / 100)
+                      }
+                      onChange={(e) =>
+                        props.onAudioWaveGainChange(parseInt(e.currentTarget.value, 10) / 100, true)
+                      }
+                    />
+                    <div class="flex justify-between text-xs text-gray-400">
+                      <span>0.01×</span>
+                      <span>2×</span>
+                    </div>
                   </div>
-                </div>
+
+                  <div class="space-y-1">
+                    <div class="flex justify-between text-xs text-gray-500">
+                      <span>Noise Floor</span>
+                      <span>{(store?.audioWaveNoiseFloor ?? 0.4).toFixed(3)}</span>
+                    </div>
+                    <input
+                      type="range"
+                      min="0"
+                      max="500"
+                      // 0–500 → 0.0–0.5
+                      value={Math.round((store?.audioWaveNoiseFloor ?? 0.4) * 1000)}
+                      class="w-full"
+                      onInput={(e) =>
+                        props.onAudioWaveNoiseFloorChange(
+                          parseInt(e.currentTarget.value, 10) / 1000,
+                        )
+                      }
+                      onChange={(e) =>
+                        props.onAudioWaveNoiseFloorChange(
+                          parseInt(e.currentTarget.value, 10) / 1000,
+                          true,
+                        )
+                      }
+                    />
+                    <div class="flex justify-between text-xs text-gray-400">
+                      <span>0.000</span>
+                      <span>0.500</span>
+                    </div>
+                  </div>
+                </Show>
 
                 <div class="space-y-1">
                   <div class="flex justify-between text-xs text-gray-500">
-                    <span>Noise Floor</span>
-                    <span>{(store?.audioWaveNoiseFloor ?? 0.4).toFixed(3)}</span>
+                    <span>Beat contrast</span>
+                    <span>{store.audioWaveContrast.toFixed(2)}</span>
                   </div>
                   <input
+                    aria-label="Beat contrast"
                     type="range"
-                    min="0"
-                    max="500"
-                    // 0–100 → 0.0–0.5
-                    value={Math.round((store?.audioWaveNoiseFloor ?? 0.4) * 1000)}
+                    min="1"
+                    max="300"
+                    step="1"
+                    value={Math.round(store.audioWaveContrast * 100)}
                     class="w-full"
                     onInput={(e) =>
-                      props.onAudioWaveNoiseFloorChange(parseInt(e.currentTarget.value, 10) / 1000)
+                      props.onAudioWaveContrastChange(Number(e.currentTarget.value) / 100)
                     }
-                    onPointerUp={(e) =>
-                      props.onAudioWaveNoiseFloorChange(
-                        parseInt(e.currentTarget.value, 10) / 1000,
-                        true,
-                      )
+                    onChange={(e) =>
+                      props.onAudioWaveContrastChange(Number(e.currentTarget.value) / 100, true)
                     }
                   />
                   <div class="flex justify-between text-xs text-gray-400">
-                    <span>0.000</span>
-                    <span>0.500</span>
+                    <span>0.01</span>
+                    <span>3.00</span>
                   </div>
+                  <p class="text-xs text-gray-400">Higher values darken the gaps between beats. Balanced automatically for maximum brightness.</p>
                 </div>
 
                 <div class="space-y-1">
@@ -238,14 +283,15 @@ export const Sidebar: Component<SidebarProps> = (props) => {
                   </div>
                   <input
                     type="range"
-                    min="0"
+                    min="1"
                     max="300"
+                    step="1"
                     value={Math.round((store?.audioWaveGradient ?? 2.2) * 100)}
                     class="w-full"
                     onInput={(e) =>
                       props.onAudioWaveGradientChange(parseInt(e.currentTarget.value, 10) / 100)
                     }
-                    onPointerUp={(e) =>
+                    onChange={(e) =>
                       props.onAudioWaveGradientChange(
                         parseInt(e.currentTarget.value, 10) / 100,
                         true,
@@ -253,7 +299,7 @@ export const Sidebar: Component<SidebarProps> = (props) => {
                     }
                   />
                   <div class="flex justify-between text-xs text-gray-400">
-                    <span>0.00</span>
+                    <span>0.01</span>
                     <span>3.00</span>
                   </div>
                 </div>

@@ -49,9 +49,7 @@ void sendInfo()
     if (strcmp(plugin->getName(), "Audio Wave") == 0)
     {
       auto *audioWave = static_cast<AudioWavePlugin *>(plugin);
-      jsonDocument["audioWaveGain"] = audioWave->getGain();
-      jsonDocument["audioWaveNoiseFloor"] = audioWave->getNoiseFloor();
-      jsonDocument["audioWaveGradient"] = audioWave->getGradient();
+      audioWave->appendStatus(jsonDocument);
     }
 #endif
   }
