@@ -99,6 +99,8 @@ jjxDah2nGN59PRbxYvnKkKj9
 
 volatile uint8_t mqtt_value = 0;
 volatile bool mqttPluginChangePending = false;
+volatile uint8_t mqttBrightnessPercent = 0;
+volatile bool mqttBrightnessChangePending = false;
 #endif
 
 BfButton btn(BfButton::STANDALONE_DIGITAL, PIN_BUTTON, true, LOW);
@@ -183,14 +185,46 @@ void mqttCallback(char *topic, byte *payload, unsigned int length)
   (void)topic;
 
   // Payload is NOT null-terminated
-  char value[8] = {0};
+  char value[32] = {0};
   memcpy(value, payload, min(length, sizeof(value) - 1));
 
+  const char *number = value;
+  bool isBrightnessCommand = false;
+  if (strncmp(value, "mode:", 5) == 0)
+  {
+    number += 5;
+  }
+  else if (strncmp(value, "brightness:", 11) == 0)
+  {
+    number += 11;
+    isBrightnessCommand = true;
+  }
+
   char *end = nullptr;
-  const long requestedPlugin = strtol(value, &end, 10);
-  if (end == value || *end != '\0' || requestedPlugin < 1 ||
-      (requestedPlugin > static_cast<long>(pluginManager.getNumPlugins()) &&
-       requestedPlugin != AMBIANCE_MODE_ID))
+  const long requestedValue = strtol(number, &end, 10);
+  if (end == number || *end != '\0')
+  {
+    Serial.printf("[MQTT] Ignoring invalid command: %s\n", value);
+    return;
+  }
+
+  if (isBrightnessCommand)
+  {
+    if (requestedValue < 0 || requestedValue > 100)
+    {
+      Serial.printf("[MQTT] Ignoring invalid brightness percentage: %ld\n", requestedValue);
+      return;
+    }
+
+    mqttBrightnessPercent = static_cast<uint8_t>(requestedValue);
+    mqttBrightnessChangePending = true;
+    Serial.printf("[MQTT] Queued brightness: %u%%\n", static_cast<unsigned>(mqttBrightnessPercent));
+    return;
+  }
+
+  const long requestedPlugin = requestedValue;
+  if (requestedPlugin < 1 || (requestedPlugin > static_cast<long>(pluginManager.getNumPlugins()) &&
+                              requestedPlugin != AMBIANCE_MODE_ID))
   {
     Serial.printf("[MQTT] Ignoring invalid plugin id: %s\n", value);
     return;
@@ -199,6 +233,27 @@ void mqttCallback(char *topic, byte *payload, unsigned int length)
   mqtt_value = static_cast<uint8_t>(requestedPlugin);
   mqttPluginChangePending = true;
   Serial.printf("[MQTT] Queued plugin id: %u\n", static_cast<unsigned>(mqtt_value));
+}
+
+void processPendingMqttBrightnessChange()
+{
+  if (!mqttBrightnessChangePending)
+  {
+    return;
+  }
+
+  const uint8_t requestedPercent = mqttBrightnessPercent;
+  mqttBrightnessChangePending = false;
+  const uint8_t brightness =
+      static_cast<uint8_t>((static_cast<uint16_t>(requestedPercent) * MAX_BRIGHTNESS + 50U) / 100U);
+  Screen.setBrightness(brightness, true);
+  Serial.printf("[MQTT] Set brightness to %u%% (%u/%u)\n",
+                static_cast<unsigned>(requestedPercent),
+                static_cast<unsigned>(brightness),
+                static_cast<unsigned>(MAX_BRIGHTNESS));
+#ifdef ENABLE_SERVER
+  sendInfo();
+#endif
 }
 
 void processPendingMqttPluginChange()
@@ -451,6 +506,7 @@ void loop()
   }
 #if ENABLE_MQTT
   maintainMQTT();
+  processPendingMqttBrightnessChange();
   processPendingMqttPluginChange();
 #endif
 

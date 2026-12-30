@@ -1,0 +1,161 @@
+{
+  "interactionModel": {
+    "languageModel": {
+      "invocationName": "light matrix",
+      "intents": [
+        {
+          "name": "SetModeIntent",
+          "slots": [
+            {
+              "name": "mode",
+              "type": "DISPLAY_MODE"
+            }
+          ],
+          "samples": [
+            "{mode}",
+            "show {mode}",
+            "start {mode}",
+            "switch to {mode}",
+            "change to {mode}",
+            "activate {mode}",
+            "I want {mode}"
+          ]
+        },
+        {
+          "name": "SetBrightnessIntent",
+          "slots": [
+            {
+              "name": "brightness",
+              "type": "AMAZON.NUMBER"
+            }
+          ],
+          "samples": [
+            "brightness {brightness}",
+            "brightness {brightness} percent",
+            "set brightness to {brightness}",
+            "set brightness to {brightness} percent",
+            "make the lamp {brightness} percent bright",
+            "dim to {brightness} percent"
+          ]
+        },
+        {
+          "name": "AMAZON.CancelIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.HelpIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.StopIntent",
+          "samples": []
+        }
+      ],
+      "types": [
+        {
+          "name": "DISPLAY_MODE",
+          "values": [
+            {
+              "id": "MODE_1",
+              "name": {
+                "value": "stars",
+                "synonyms": ["star field", "starry sky"]
+              }
+            },
+            {
+              "id": "MODE_2",
+              "name": {
+                "value": "lines",
+                "synonyms": ["line pattern"]
+              }
+            },
+            {
+              "id": "MODE_3",
+              "name": {
+                "value": "circles",
+                "synonyms": ["circle"]
+              }
+            },
+            {
+              "id": "MODE_4",
+              "name": {
+                "value": "matrix rain",
+                "synonyms": ["matrix"]
+              }
+            },
+            {
+              "id": "MODE_5",
+              "name": {
+                "value": "firework",
+                "synonyms": ["fireworks"]
+              }
+            },
+            {
+              "id": "MODE_6",
+              "name": {
+                "value": "transit clock",
+                "synonyms": ["Vienna transport", "departures", "clock"]
+              }
+            },
+            {
+              "id": "MODE_7",
+              "name": {
+                "value": "weather",
+                "synonyms": ["weather report"]
+              }
+            },
+            {
+              "id": "MODE_8",
+              "name": {
+                "value": "lava",
+                "synonyms": ["blobs", "blob"]
+              }
+            },
+            {
+              "id": "MODE_9",
+              "name": {
+                "value": "wave",
+                "synonyms": ["waves"]
+              }
+            },
+            {
+              "id": "MODE_10",
+              "name": {
+                "value": "bubbles",
+                "synonyms": ["bubble"]
+              }
+            },
+            {
+              "id": "MODE_11",
+              "name": {
+                "value": "meteor shower",
+                "synonyms": ["meteors", "shooting stars"]
+              }
+            },
+            {
+              "id": "MODE_12",
+              "name": {
+                "value": "music",
+                "synonyms": ["audio wave", "sound"]
+              }
+            },
+            {
+              "id": "MODE_13",
+              "name": {
+                "value": "constellations",
+                "synonyms": ["constellation"]
+              }
+            },
+            {
+              "id": "MODE_14",
+              "name": {
+                "value": "ambience",
+                "synonyms": ["ambient mode", "variety", "random mode"]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,162 @@
+{
+  "interactionModel": {
+    "languageModel": {
+      "invocationName": "licht matrix",
+      "intents": [
+        {
+          "name": "SetModeIntent",
+          "slots": [
+            {
+              "name": "mode",
+              "type": "DISPLAY_MODE"
+            }
+          ],
+          "samples": [
+            "{mode}",
+            "zeige {mode}",
+            "starte {mode}",
+            "schalte auf {mode}",
+            "wechsle zu {mode}",
+            "aktiviere {mode}",
+            "ich möchte {mode}"
+          ]
+        },
+        {
+          "name": "SetBrightnessIntent",
+          "slots": [
+            {
+              "name": "brightness",
+              "type": "AMAZON.NUMBER"
+            }
+          ],
+          "samples": [
+            "Helligkeit {brightness}",
+            "Helligkeit auf {brightness}",
+            "Helligkeit auf {brightness} Prozent",
+            "stelle die Helligkeit auf {brightness}",
+            "stelle die Helligkeit auf {brightness} Prozent",
+            "mach die Lampe {brightness} Prozent hell",
+            "dimme auf {brightness} Prozent"
+          ]
+        },
+        {
+          "name": "AMAZON.CancelIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.HelpIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.StopIntent",
+          "samples": []
+        }
+      ],
+      "types": [
+        {
+          "name": "DISPLAY_MODE",
+          "values": [
+            {
+              "id": "MODE_1",
+              "name": {
+                "value": "Sterne",
+                "synonyms": ["Sternenhimmel", "Stars"]
+              }
+            },
+            {
+              "id": "MODE_2",
+              "name": {
+                "value": "Linien",
+                "synonyms": ["Striche", "Lines"]
+              }
+            },
+            {
+              "id": "MODE_3",
+              "name": {
+                "value": "Kreise",
+                "synonyms": ["Kreis", "Circle"]
+              }
+            },
+            {
+              "id": "MODE_4",
+              "name": {
+                "value": "Matrixregen",
+                "synonyms": ["Matrix Rain", "Matrix"]
+              }
+            },
+            {
+              "id": "MODE_5",
+              "name": {
+                "value": "Feuerwerk",
+                "synonyms": ["Firework"]
+              }
+            },
+            {
+              "id": "MODE_6",
+              "name": {
+                "value": "Öffi Uhr",
+                "synonyms": ["Wiener Linien", "Uhr", "Abfahrten"]
+              }
+            },
+            {
+              "id": "MODE_7",
+              "name": {
+                "value": "Wetter",
+                "synonyms": ["Weather", "Wetterbericht"]
+              }
+            },
+            {
+              "id": "MODE_8",
+              "name": {
+                "value": "Lava",
+                "synonyms": ["Blobs", "Blob"]
+              }
+            },
+            {
+              "id": "MODE_9",
+              "name": {
+                "value": "Welle",
+                "synonyms": ["Wellen", "Wave"]
+              }
+            },
+            {
+              "id": "MODE_10",
+              "name": {
+                "value": "Blasen",
+                "synonyms": ["Seifenblasen", "Bubbles"]
+              }
+            },
+            {
+              "id": "MODE_11",
+              "name": {
+                "value": "Sternschnuppen",
+                "synonyms": ["Meteorschauer", "Meteor Shower", "Meteore"]
+              }
+            },
+            {
+              "id": "MODE_12",
+              "name": {
+                "value": "Musik",
+                "synonyms": ["Audiowelle", "Audio Wave", "Sound"]
+              }
+            },
+            {
+              "id": "MODE_13",
+              "name": {
+                "value": "Sternbilder",
+                "synonyms": ["Konstellationen", "Constellations"]
+              }
+            },
+            {
+              "id": "MODE_14",
+              "name": {
+                "value": "Ambiente",
+                "synonyms": ["Stimmung", "Ambiance", "Abwechslung"]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
