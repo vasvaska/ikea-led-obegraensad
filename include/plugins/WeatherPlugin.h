@@ -15,13 +15,15 @@ class WeatherPlugin : public Plugin
 {
 private:
   unsigned long lastUpdate = 0;
-  HTTPClient http;
+  // HTTPClient keeps a pointer to the client after end(), so the client has to
+  // outlive it: declare it first and never delete it between activations.
 #ifdef ESP32
-  WiFiClientSecure *secureClient = nullptr;
+  WiFiClientSecure secureClient;
 #endif
 #ifdef ESP8266
   WiFiClient wiFiClient;
 #endif
+  HTTPClient http;
 
   // Cached weather data
   bool hasCachedData = false;
