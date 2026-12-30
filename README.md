@@ -32,10 +32,71 @@ Publish the integer `14` to the configured `MQTT_topic` to activate Ambiance
 from Alexa or another MQTT client. The existing customized plugin IDs `1`–`12`
 are unchanged.
 
+The MQTT command format also supports explicit mode and brightness commands on
+that same topic:
+
+```text
+mode:14
+brightness:40
+```
+
+Brightness is expressed as a percentage from `0` to `100`; legacy bare mode
+integers remain supported. See the bilingual interaction models and Lambda
+setup in [`alexa/README.md`](alexa/README.md).
+
 My setup uses an XIAO ESP32-S3 in combination with an INMP441 microphone. Both of which are in the box, and the back panel is
 mounted via double-sided tape.
-If you do want to implement the AudioWavePlugin unctionality, you will have to adapt the noise floor and amplification to your
-circumstances. These values are also adjustable via the WebGUI.
+Audio Wave uses **Automatic adjustment** by default. It keeps a one-second
+rolling mean of microphone energy, with the strongest two 50 ms bins limited to
+the 90th-percentile energy to reject isolated transients. This volume estimate
+must stay above +3 dB for 500 ms, or below -3 dB for one second, before becoming
+the new baseline. Returning inside that band cancels the pending change. Gain
+moves smoothly towards each accepted baseline instead of following every beat.
+
+The beat envelope remains fast (8 ms attack / 70 ms release time constants).
+Noise-gate estimates are held through musical dynamics, updated on accepted
+volume changes, or raised conservatively after two seconds of nearly steady
+sound. Starting Audio Wave requires one second of calibration. Sustained volume
+changes deliberately take longer than individual beat responses.
+
+Disable Automatic adjustment in the WebGUI to use the saved Gain and Noise Floor
+controls. Gradient Steepness and Beat contrast work in both modes, each adjustable from
+0.01 to 3.00 in steps of 0.01. Beat contrast controls
+the brightness difference between beats and their gaps, independently of height
+and the vertical gradient. Its exponent scales with the square root of the selected
+maximum brightness, preserving quieter beats when the panel is dimmed. At full
+brightness the contrast curve is unchanged. Only manual settings and the
+automatic/manual preference are saved to flash; learned levels remain in RAM.
+The scrolling waveform advances at about 30 frames per second. Its height is
+continuous, including partially lit edge pixels, and the centre brightness follows
+energy instead of staying fixed. The vertical gradient is anchored to the panel's
+rows rather than stretched to each column's height, so scrolling columns share a
+consistent fade. On ESP32, a separate 20 kHz PWM signal dims the
+panel through its active-low enable pin, preserving the full pixel gradient even
+at very low global brightness. Software dimming remains the fallback.
+
+The processor uses fresh microphone samples after a backlog and reports sample
+age, maximum processing gap, and drained blocks in its websocket diagnostics.
+`GET /api/info` reports whether hardware dimming is active (`hardwareBrightness`).
+
+For diagnostics, send `{ "event": "audiowave" }` over `/ws`. The `info` response
+includes `audioWaveAutoAdjust`, `audioWaveRawRMS`, `audioWaveLearnedFloor`,
+`audioWaveReference`, and `audioWaveAmplitude`. Hysteresis diagnostics include
+`audioWaveBaseline`, `audioWaveWindowRMS`, `audioWavePendingUpSeconds`,
+`audioWavePendingDownSeconds`, and `audioWaveBaselineChanges`. RMS values retain the existing
+microphone scaling so saved manual settings remain compatible.
+
+The firmware compiled before this change is saved locally as
+`pre_music_equilizer_firmware.bin` (SHA-256 in the adjacent `.sha256` file).
+To restore it, upload that binary at `http://magiclamp.local/update` as firmware.
+This restores the program; saved settings remain in device storage.
+
+The portable level processor can be tested with a host C++17 compiler:
+
+```sh
+g++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/audio_auto_level_test.cpp -o audio_auto_level_test
+./audio_auto_level_test
+```
 
 ### Schematic/Wiring Diagram:
 <img width="500" alt="AudioWavePlugin_Schematic" src="https://github.com/user-attachments/assets/01426889-4912-4d27-8101-cacff999456c" />
