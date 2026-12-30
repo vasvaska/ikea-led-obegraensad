@@ -17,9 +17,17 @@ void Screen_::setBrightness(uint8_t brightness, bool shouldStore)
 {
   brightness_ = std::min(brightness, MAX_BRIGHTNESS);
 
-#ifndef ESP8266
-  pinMode(PIN_ENABLE, OUTPUT);
-  digitalWrite(PIN_ENABLE, LOW);
+#ifdef ESP32
+  if (brightnessPwmReady_)
+  {
+    // OE is active low; the LEDC output is inverted during setup.
+    ledcWrite(PIN_ENABLE, brightness_);
+  }
+  else
+  {
+    pinMode(PIN_ENABLE, OUTPUT);
+    digitalWrite(PIN_ENABLE, LOW);
+  }
 #endif
 
 #ifdef ENABLE_STORAGE
@@ -151,6 +159,19 @@ void Screen_::setup()
   SPI.begin(PIN_CLOCK, -1, PIN_DATA, -1); // SCLK, MISO, MOSI, SS (-1 for unused pins)
   SPI.beginTransaction(SPISettings(10000000, MSBFIRST, SPI_MODE0));
 
+  // Dim the whole panel independently of the per-pixel grayscale. Multiplying
+  // pixels by a brightness of 5/255 before 64-step PWM leaves only two shades.
+  brightnessPwmReady_ = ledcAttach(PIN_ENABLE, 20000, 8);
+  if (brightnessPwmReady_)
+    brightnessPwmReady_ = ledcOutputInvert(PIN_ENABLE, true);
+  if (!brightnessPwmReady_)
+  {
+    ledcDetach(PIN_ENABLE);
+    pinMode(PIN_ENABLE, OUTPUT);
+    digitalWrite(PIN_ENABLE, LOW);
+  }
+  setBrightness(brightness_);
+
   hw_timer_t *Screen_timer = timerBegin(1000000);
   timerAttachInterrupt(Screen_timer, &onScreenTimer);
   timerAlarm(Screen_timer, TIMER_INTERVAL_US, true, 0);
@@ -277,10 +298,13 @@ IRAM_ATTR void Screen_::_render()
     for (int idx = 0; idx < ROWS * COLS; idx++)
     {
       uint16_t pixelValue = buf[positions[idx]];
-      uint16_t scaledValue = ((uint16_t)pixelValue * brightness_) / MAX_BRIGHTNESS;
-      if (brightness_ > 0 && pixelValue > 0 && scaledValue == 0)
+      uint16_t scaledValue = pixelValue;
+      if (!brightnessPwmReady_)
       {
-        scaledValue = 1;
+        // ESP8266 and fallback when hardware PWM could not be attached.
+        scaledValue = (pixelValue * brightness_) / MAX_BRIGHTNESS;
+        if (brightness_ > 0 && pixelValue > 0 && scaledValue == 0)
+          scaledValue = 1;
       }
       bits[idx >> 3] |= (scaledValue > counter ? 0x80 : 0) >> (idx & 7);
     }

@@ -12,6 +12,7 @@ private:
   Screen_() = default;
 
   uint8_t brightness_ = MAX_BRIGHTNESS;
+  bool brightnessPwmReady_ = false;
   uint8_t renderBuffer_[ROWS * COLS];
   uint8_t rotatedRenderBuffer_[ROWS * COLS];
   uint8_t positions[ROWS * COLS] = {
@@ -47,6 +48,10 @@ public:
   void setCurrentRotation(int rotation, bool shouldPersist = false);
 
   uint8_t getCurrentBrightness() const;
+  bool usesHardwareBrightness() const
+  {
+    return brightnessPwmReady_;
+  }
   void setBrightness(uint8_t brightness, bool shouldStore = false);
 
   void setRenderBuffer(const uint8_t *renderBuffer, bool grays = false);

@@ -144,6 +144,7 @@ void handleGetInfo(AsyncWebServerRequest *request)
   jsonDocument["rotation"] = Screen.currentRotation;
   jsonDocument["brightness"] = Screen.getCurrentBrightness();
   jsonDocument["maxBrightness"] = MAX_BRIGHTNESS;
+  jsonDocument["hardwareBrightness"] = Screen.usesHardwareBrightness();
   jsonDocument["scheduleActive"] = Scheduler.isActive;
   jsonDocument["rssi"] = WiFi.RSSI();
   jsonDocument["uptime"] = millis() / 1000;

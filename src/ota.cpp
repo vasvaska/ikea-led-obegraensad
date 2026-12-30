@@ -10,6 +10,7 @@ unsigned long ota_progress_millis = 0;
 void onOTAStart()
 {
   Serial.println("OTA update started!");
+  Screen.setBrightness(MAX_BRIGHTNESS); // Keep the existing full-brightness update indicator.
   currentStatus = UPDATE;
 
   Screen.clear();
