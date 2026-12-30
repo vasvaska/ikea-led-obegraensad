@@ -59,7 +59,9 @@ void MeteorShowerPlugin::loop()
       const int8_t ty = meteor.y - t;
       if (tx >= 0 && tx < COLS && ty >= 0 && ty < ROWS)
       {
+        // a dimmer tail point can round onto a brighter pixel, keep the brighter one
         uint8_t brightness = static_cast<uint8_t>(230 - t * 50);
+        brightness = max(brightness, Screen.getBufferIndex(ty * COLS + tx));
         Screen.setPixel(static_cast<uint8_t>(tx), static_cast<uint8_t>(ty), 1, brightness);
       }
     }

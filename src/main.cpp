@@ -17,9 +17,11 @@
 #endif
 
 #include "PluginManager.h"
+#include "brightness_schedule.h"
 #include "config.h"
 #include "local_config.h"
 #include "scheduler.h"
+#include "timing.h"
 
 #if defined(ENABLE_AUDIO_WAVE) && ENABLE_AUDIO_WAVE
 #include "plugins/AudioWavePlugin.h"
@@ -44,14 +46,15 @@
 
 #include "asyncwebserver.h"
 #include "messages.h"
+#include "mqtt.h"
 #include "ota.h"
 #include "screen.h"
 #include "websocket.h"
-#if ENABLE_MQTT
+#if ENABLE_ADAFRUIT_MQTT
 #include <PubSubClient.h>
 #endif
 
-#if ENABLE_MQTT
+#if ENABLE_ADAFRUIT_MQTT
 // MQTT Stuff
 WiFiClientSecure wifiClientIO;
 PubSubClient mqttClient(wifiClientIO);
@@ -127,6 +130,33 @@ unsigned long reconnectionBackoff = 5000;            // Start with 5 seconds
 const unsigned long maxReconnectionBackoff = 300000; // Max 5 minutes
 uint8_t reconnectionAttempts = 0;
 
+// Replaces the DNS servers handed out by DHCP while keeping DHCP for the IP
+// itself. A DHCP lease renewal resets them, so this is re-applied from loop().
+void applyDnsOverride()
+{
+#if defined(ESP32) && defined(DNS_OVERRIDE_1)
+  if (WiFi.status() != WL_CONNECTED)
+  {
+    return;
+  }
+
+  IPAddress dns1;
+  dns1.fromString(DNS_OVERRIDE_1);
+  if (WiFi.dnsIP(0) == dns1)
+  {
+    return;
+  }
+
+  WiFi.STA.dnsIP(0, dns1);
+#ifdef DNS_OVERRIDE_2
+  IPAddress dns2;
+  dns2.fromString(DNS_OVERRIDE_2);
+  WiFi.STA.dnsIP(1, dns2);
+#endif
+  Serial.printf("DNS set to %s\n", WiFi.dnsIP(0).toString().c_str());
+#endif
+}
+
 void connectToWiFi()
 {
   // if a WiFi setup AP was started, reboot is required to clear routes
@@ -176,10 +206,12 @@ void connectToWiFi()
     ESP.restart();
   }
 
+  applyDnsOverride();
+
   lastConnectionAttempt = millis();
 }
 
-#if ENABLE_MQTT
+#if ENABLE_ADAFRUIT_MQTT
 void mqttCallback(char *topic, byte *payload, unsigned int length)
 {
   (void)topic;
@@ -246,7 +278,8 @@ void processPendingMqttBrightnessChange()
   mqttBrightnessChangePending = false;
   const uint8_t brightness =
       static_cast<uint8_t>((static_cast<uint16_t>(requestedPercent) * MAX_BRIGHTNESS + 50U) / 100U);
-  Screen.setBrightness(brightness, true);
+  Screen.setBaseBrightness(brightness, true);
+  ScheduledBrightness.update();
   Serial.printf("[MQTT] Set brightness to %u%% (%u/%u)\n",
                 static_cast<unsigned>(requestedPercent),
                 static_cast<unsigned>(brightness),
@@ -329,12 +362,44 @@ void maintainMQTT()
   }
 }
 #endif
+
+// Holding the button while powering on for WIFI_RESET_HOLD_MS clears the
+// stored WiFi credentials, so the WiFiManager setup portal starts afterwards.
+void checkWiFiResetOnBoot()
+{
+  if (digitalRead(PIN_BUTTON) != LOW)
+  {
+    return;
+  }
+
+  Serial.println("Button held on boot, keep holding to reset WiFi...");
+  const unsigned long start = millis();
+  while (millis() - start < WIFI_RESET_HOLD_MS)
+  {
+    if (digitalRead(PIN_BUTTON) != LOW)
+    {
+      Serial.println("Button released, WiFi reset cancelled");
+      return;
+    }
+    delay(10);
+  }
+
+  Serial.println("Resetting WiFi settings");
+  wifiManager.resetSettings();
+}
+
 void pressHandler(BfButton *btn, BfButton::press_pattern_t pattern)
 {
   switch (pattern)
   {
   case BfButton::SINGLE_PRESS:
-    if (currentStatus != LOADING)
+    // a press only wakes a display that was switched off remotely
+    if (!Screen.isPowered())
+    {
+      Screen.setPower(true);
+      sendInfo();
+    }
+    else if (currentStatus != LOADING)
     {
       Scheduler.clearSchedule();
       pluginManager.activateNextPlugin();
@@ -342,7 +407,12 @@ void pressHandler(BfButton *btn, BfButton::press_pattern_t pattern)
     break;
 
   case BfButton::LONG_PRESS:
-    if (currentStatus != LOADING)
+    if (!Screen.isPowered())
+    {
+      Screen.setPower(true);
+      sendInfo();
+    }
+    else if (currentStatus != LOADING)
     {
       pluginManager.activatePersistedPlugin();
     }
@@ -358,6 +428,23 @@ void baseSetup()
   pinMode(PIN_CLOCK, OUTPUT);
   pinMode(PIN_DATA, OUTPUT);
   pinMode(PIN_ENABLE, OUTPUT);
+  // BfButton sets the pull-up in its global constructor, which runs before
+  // the core is initialised and can get lost; apply it again here.
+  pinMode(PIN_BUTTON, INPUT_PULLUP);
+
+#ifndef ESP8266
+  // Keep the matrix dark until Screen.setup(): the shift registers hold random data
+  // after power-on, which would light LEDs at full current during WiFi start-up.
+  digitalWrite(PIN_ENABLE, HIGH);
+#endif
+  digitalWrite(PIN_LATCH, LOW);
+  for (int i = 0; i < ROWS * COLS; i++)
+  {
+    digitalWrite(PIN_DATA, LOW);
+    digitalWrite(PIN_CLOCK, HIGH);
+    digitalWrite(PIN_CLOCK, LOW);
+  }
+  digitalWrite(PIN_LATCH, HIGH);
 
 #if !defined(ESP32) && !defined(ESP8266)
   Screen.setup();
@@ -368,6 +455,7 @@ void baseSetup()
 
 // server
 #ifdef ENABLE_SERVER
+  checkWiFiResetOnBoot();
   connectToWiFi();
 
   // set time server using config values
@@ -380,6 +468,9 @@ void baseSetup()
   initOTA(server);
   initWebsocketServer(server);
   initWebServer();
+#endif
+#ifdef ENABLE_MQTT
+  initMqtt();
 #endif
 
   // Keep this customized registry in its historical order. Plugin IDs are
@@ -412,27 +503,74 @@ void baseSetup()
   btn.onPress(pressHandler).onDoublePress(pressHandler).onPressFor(pressHandler, 1000);
 }
 
+// everything that draws or switches plugins, run from the same task as the
+// active plugin so two tasks never write the screen buffer at the same time
+void runScreenJobs()
+{
+  static uint8_t jobCounter = 0;
+
+  if (currentStatus == NONE)
+  {
+    Scheduler.update();
+    ScheduledBrightness.update();
+
+    if ((jobCounter++ & 0x03) == 0)
+    {
+      Messages.scrollMessageEveryMinute();
+    }
+  }
+}
+
 #ifdef ESP32
 TaskHandle_t screenDrawingTaskHandle = NULL;
 
 void screenDrawingTask(void *parameter)
 {
-  Screen.setup();
+  ScheduledBrightness.init();
   for (;;)
   {
+    runScreenJobs();
     pluginManager.runActivePlugin();
     vTaskDelay(1);
   }
 }
 
+TaskHandle_t buttonTaskHandle = NULL;
+
+// Polls the button in its own task so it keeps working while loop() is
+// blocked, e.g. by WiFiManager (re)connecting or its config portal.
+void buttonTask(void *parameter)
+{
+  for (;;)
+  {
+    btn.read();
+    vTaskDelay(pdMS_TO_TICKS(5));
+  }
+}
+
 void setup()
 {
+  // started before baseSetup() so it runs during the blocking WiFi connect;
+  // press callbacks are only registered at the end of baseSetup()
+  pinMode(PIN_BUTTON, INPUT_PULLUP);
+  xTaskCreatePinnedToCore(buttonTask,
+                          "buttonTask",
+                          4096,
+                          NULL,
+                          1,
+                          &buttonTaskHandle,
+                          ARDUINO_RUNNING_CORE);
   baseSetup();
-#if ENABLE_MQTT
+#if ENABLE_ADAFRUIT_MQTT
   wifiClientIO.setCACert(adafruit_ca); // AdafruitIO CA setup for secure MQTT
   wifiClientIO.setHandshakeTimeout(5);
   configureMQTT();
 #endif
+  // the timer interrupt is bound to the core it is created on, keep it on
+  // core 1 so WiFi interrupts on core 0 do not delay it and jitter the PWM
+  Screen.setup();
+  // from here on plugin switches and websocket hooks are handed to the screen task
+  pluginManager.enableScreenTask();
   xTaskCreatePinnedToCore(screenDrawingTask,
                           "screenDrawingTask",
                           10000,
@@ -443,43 +581,30 @@ void setup()
 }
 #endif
 #ifdef ESP8266
-void screenDrawingTask()
-{
-  Screen.setup();
-  pluginManager.runActivePlugin();
-  yield();
-}
-
 void setup()
 {
   baseSetup();
+  // nothing called the old screenDrawingTask(), so the screen never started
+  Screen.setup();
+  ScheduledBrightness.init();
   Scheduler.start();
 }
 #endif
 
 void loop()
 {
-  static uint8_t taskCounter = 0;
-
+#ifndef ESP32
   btn.read();
+#endif
 
 #ifdef ENABLE_SERVER
   ElegantOTA.loop();
 #endif
 
-#if !defined(ESP32) && !defined(ESP8266)
+#ifndef ESP32
+  runScreenJobs();
   pluginManager.runActivePlugin();
 #endif
-
-  if (currentStatus == NONE)
-  {
-    Scheduler.update();
-
-    if ((taskCounter & 0x03) == 0)
-    {
-      Messages.scrollMessageEveryMinute();
-    }
-  }
 
   // Check WiFi less frequently with exponential backoff
   if (WiFi.status() != WL_CONNECTED)
@@ -503,18 +628,19 @@ void loop()
       reconnectionAttempts = 0;
       reconnectionBackoff = 5000;
     }
+    // a DHCP renewal can reset the DNS servers, a check every few seconds is enough
+    static NonBlockingDelay dnsTimer;
+    if (dnsTimer.isReady(5000))
+    {
+      applyDnsOverride();
+    }
   }
-#if ENABLE_MQTT
+
+#if ENABLE_ADAFRUIT_MQTT
   maintainMQTT();
   processPendingMqttBrightnessChange();
   processPendingMqttPluginChange();
 #endif
-
-  taskCounter++;
-  if (taskCounter > 16)
-  {
-    taskCounter = 0;
-  }
 
 #ifdef ENABLE_SERVER
   static unsigned long lastLiveFrameMillis = 0;
@@ -525,7 +651,15 @@ void loop()
     sendLiveFrame();
   }
 
-  cleanUpClients();
+#ifdef ENABLE_MQTT
+  mqttLoop();
+#endif
+
+  static NonBlockingDelay cleanupTimer;
+  if (cleanupTimer.isReady(1000))
+  {
+    cleanUpClients();
+  }
 #endif
 #ifdef ESP32
   vTaskDelay(1);

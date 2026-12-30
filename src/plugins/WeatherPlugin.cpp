@@ -1,5 +1,6 @@
 #include "plugins/WeatherPlugin.h"
 #include "config.h"
+#include "plugins/weather_ca.h"
 
 namespace
 {
@@ -23,7 +24,7 @@ void WeatherPlugin::setup()
   if (secureClient == nullptr)
   {
     secureClient = new WiFiClientSecure();
-    secureClient->setInsecure();
+    secureClient->setCACert(WTTR_ROOT_CA);
   }
 #endif
 
@@ -93,6 +94,8 @@ void WeatherPlugin::update()
 #endif
 
   http.setTimeout(20000);
+  // no chunked encoding, so the body can be parsed from the stream
+  http.useHTTP10(true);
 
   Serial.println("Sending HTTP GET request...");
   int code = http.GET();
@@ -101,12 +104,17 @@ void WeatherPlugin::update()
 
   if (code == HTTP_CODE_OK)
   {
-    String payload = http.getString();
-    Serial.print("Response size: ");
-    Serial.println(payload.length());
+    // wttr.in serves current_condition at top level or under "data"
+    JsonDocument conditionFilter;
+    conditionFilter[0]["temp_C"] = true;
+    conditionFilter[0]["weatherCode"] = true;
+    JsonDocument filter;
+    filter["current_condition"] = conditionFilter;
+    filter["data"]["current_condition"] = conditionFilter;
 
     JsonDocument doc;
-    DeserializationError error = deserializeJson(doc, payload);
+    DeserializationError error =
+        deserializeJson(doc, http.getStream(), DeserializationOption::Filter(filter));
 
     if (error)
     {
@@ -116,8 +124,21 @@ void WeatherPlugin::update()
       return;
     }
 
-    int temperature = round(doc["current_condition"][0]["temp_C"].as<float>());
-    int weatherCode = doc["current_condition"][0]["weatherCode"].as<int>();
+    JsonVariantConst current = doc["data"]["current_condition"][0];
+    if (current.isNull())
+    {
+      current = doc["current_condition"][0];
+    }
+
+    if (current["temp_C"].isNull() || current["weatherCode"].isNull())
+    {
+      Serial.println("Weather response is missing current_condition");
+      http.end();
+      return;
+    }
+
+    int temperature = round(current["temp_C"].as<float>());
+    int weatherCode = current["weatherCode"].as<int>();
     int weatherIcon = 0;
     int iconY = 1;
     int tempY = 10;
@@ -218,27 +239,35 @@ void WeatherPlugin::drawWeather()
 
   if (temperature >= 10)
   {
-    Screen.drawCharacter(9, tempY, Screen.readBytes(degreeSymbol), 4, MAX_BRIGHTNESS);
+    Screen.drawBitmap(9, tempY, degreeSymbol, sizeof(degreeSymbol), 4, MAX_BRIGHTNESS);
     Screen.drawNumbers(1, tempY, {(temperature - temperature % 10) / 10, temperature % 10});
   }
   else if (temperature <= -10)
   {
-    Screen.drawCharacter(0, tempY, Screen.readBytes(minusSymbol), 4);
-    Screen.drawCharacter(11, tempY, Screen.readBytes(degreeSymbol), 4, MAX_BRIGHTNESS);
+    Screen.drawBitmap(0, tempY, minusSymbol, sizeof(minusSymbol), 4);
+    Screen.drawBitmap(11, tempY, degreeSymbol, sizeof(degreeSymbol), 4, MAX_BRIGHTNESS);
     temperature *= -1;
     Screen.drawNumbers(3, tempY, {(temperature - temperature % 10) / 10, temperature % 10});
   }
   else if (temperature >= 0)
   {
-    Screen.drawCharacter(7, tempY, Screen.readBytes(degreeSymbol), 4, MAX_BRIGHTNESS);
+    Screen.drawBitmap(7, tempY, degreeSymbol, sizeof(degreeSymbol), 4, MAX_BRIGHTNESS);
     Screen.drawNumbers(4, tempY, {temperature});
   }
   else
   {
-    Screen.drawCharacter(0, tempY, Screen.readBytes(minusSymbol), 4);
-    Screen.drawCharacter(9, tempY, Screen.readBytes(degreeSymbol), 4, MAX_BRIGHTNESS);
+    Screen.drawBitmap(0, tempY, minusSymbol, sizeof(minusSymbol), 4);
+    Screen.drawBitmap(9, tempY, degreeSymbol, sizeof(degreeSymbol), 4, MAX_BRIGHTNESS);
     Screen.drawNumbers(3, tempY, {-temperature});
   }
+}
+
+// Drop the cache so the next loop() (or setup() on activation) fetches fresh
+// data - used after the configured location changes via /api/config
+void WeatherPlugin::forceRefresh()
+{
+  lastUpdate = 0;
+  hasCachedData = false;
 }
 
 const char *WeatherPlugin::getName() const

@@ -56,6 +56,12 @@
 #endif
 
 #ifdef ENABLE_SERVER
+// MQTT client with Home Assistant discovery, the broker is set in the Web GUI
+// (Settings → MQTT / Home Assistant). Remove to save flash and RAM.
+#define ENABLE_MQTT
+#endif
+
+#ifdef ENABLE_SERVER
 // https://github.com/nayarsystems/posix_tz_db/blob/master/zones.json
 #define NTP_SERVER "de.pool.ntp.org"
 #define TZ_INFO "CET-1CEST,M3.5.0,M10.5.0/3"
@@ -66,6 +72,9 @@
 
 // Display constants
 constexpr uint8_t MAX_BRIGHTNESS = 255;
+// moving shapes sampled onto the grid make near-black edge pixels blink, plugins
+// skip values below this for such edges
+constexpr uint8_t MIN_EDGE_BRIGHTNESS = 16;
 constexpr uint16_t TOTAL_PIXELS = ROWS * COLS;
 
 // set your city or coords (https://github.com/chubin/wttr.in)
@@ -73,6 +82,14 @@ constexpr uint16_t TOTAL_PIXELS = ROWS * COLS;
 
 // name of WiFi created by the device if no known WiFi is available
 #define WIFI_MANAGER_SSID "IKEA"
+
+// hold the button this long while powering on to reset the stored WiFi
+#define WIFI_RESET_HOLD_MS 5000
+
+// override the DNS servers from DHCP (IP stays on DHCP), ESP32 only. Off here,
+// so the lamp keeps using the router's DNS and local host names resolve.
+// #define DNS_OVERRIDE_1 "8.8.8.8"
+// #define DNS_OVERRIDE_2 "8.8.4.4"
 
 // use ALL of the following to use static IP config
 /*

@@ -1,14 +1,33 @@
 #include "scheduler.h"
 #include "websocket.h"
 
+#ifdef ESP32
+#define LOCK_SCHEDULE() std::lock_guard<std::recursive_mutex> scheduleLock(scheduleMutex)
+#else
+#define LOCK_SCHEDULE()
+#endif
+
 PluginScheduler &PluginScheduler::getInstance()
 {
   static PluginScheduler instance;
   return instance;
 }
 
+std::vector<ScheduleItem> PluginScheduler::getSchedule() const
+{
+  LOCK_SCHEDULE();
+  return schedule;
+}
+
+bool PluginScheduler::hasSchedule() const
+{
+  LOCK_SCHEDULE();
+  return !schedule.empty();
+}
+
 void PluginScheduler::addItem(int pluginId, unsigned long durationSeconds)
 {
+  LOCK_SCHEDULE();
   ScheduleItem item = {
       .pluginId = pluginId,
       .duration = durationSeconds * 1000 // Convert to milliseconds
@@ -18,6 +37,7 @@ void PluginScheduler::addItem(int pluginId, unsigned long durationSeconds)
 
 void PluginScheduler::clearSchedule(bool emptyStorage)
 {
+  LOCK_SCHEDULE();
   currentIndex = 0;
   isActive = false;
   ambianceActive = false;
@@ -40,6 +60,7 @@ void PluginScheduler::clearSchedule(bool emptyStorage)
 
 void PluginScheduler::start(bool persistState)
 {
+  LOCK_SCHEDULE();
   if (!schedule.empty())
   {
     currentIndex = 0;
@@ -71,6 +92,7 @@ void PluginScheduler::startAmbiance()
       {5, 30UL * 1000UL},  // Firework
   };
 
+  LOCK_SCHEDULE();
   clearSchedule();
   schedule.assign(std::begin(ambianceSchedule), std::end(ambianceSchedule));
   ambianceActive = true;
@@ -107,9 +129,9 @@ bool PluginScheduler::setActiveModeById(int modeId)
   }
 
   clearSchedule();
-  pluginManager.setActivePluginById(modeId);
-  return pluginManager.getActivePlugin() != nullptr &&
-         pluginManager.getActivePlugin()->getId() == modeId;
+  // the switch may only be queued for the screen task, so don't check the
+  // active plugin here
+  return pluginManager.setActivePluginById(modeId);
 }
 
 int PluginScheduler::getActiveModeId() const
@@ -118,7 +140,8 @@ int PluginScheduler::getActiveModeId() const
   {
     return AMBIANCE_MODE_ID;
   }
-  return pluginManager.getActivePlugin() != nullptr ? pluginManager.getActivePlugin()->getId() : 0;
+  const Plugin *plugin = pluginManager.getActivePlugin();
+  return plugin != nullptr ? plugin->getId() : 0;
 }
 
 void PluginScheduler::requestPersist()
@@ -146,6 +169,7 @@ void PluginScheduler::update()
 {
   checkAndPersist();
 
+  LOCK_SCHEDULE();
   if (!isActive || schedule.empty())
     return;
 
@@ -160,6 +184,7 @@ void PluginScheduler::update()
 
 void PluginScheduler::switchToCurrentPlugin()
 {
+  LOCK_SCHEDULE();
   if (currentIndex < schedule.size())
   {
     pluginManager.setActivePluginById(schedule[currentIndex].pluginId);
@@ -174,11 +199,12 @@ void PluginScheduler::init()
 #ifdef ENABLE_STORAGE
   storage.begin("led-wall", true);
   int storedActive = storage.getInt("scheduleactive", 0);
-  bool scheduleIsSet = setScheduleByJSONString(storage.getString("schedule"));
+  bool scheduleIsSet = setScheduleByJSONString(getStoredString(storage, "schedule"));
 
   isActive = (storedActive == 1);
   storage.end();
 
+  LOCK_SCHEDULE();
   if (isActive && !schedule.empty())
   {
     currentIndex = 0;
@@ -203,6 +229,7 @@ bool PluginScheduler::setScheduleByJSONString(String scheduleJson)
     return false;
   }
 
+  LOCK_SCHEDULE();
   clearSchedule(true);
 
 #ifdef ENABLE_STORAGE

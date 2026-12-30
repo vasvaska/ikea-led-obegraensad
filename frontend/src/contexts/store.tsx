@@ -1,20 +1,43 @@
 import { createEventSignal } from "@solid-primitives/event-listener";
-import { createReconnectingWS, createWSState } from "@solid-primitives/websocket";
-import { batch, createContext, createEffect, type JSX, useContext } from "solid-js";
-import { createStore } from "solid-js/store";
+import { makeReconnectingWS, createWSState } from "@solid-primitives/websocket";
+import type { JSX } from "@solidjs/web";
+import { createContext, createEffect, createStore, untrack, useContext } from "solid-js";
 
-import { type ScheduleItem, type Store, type StoreActions, SYSTEM_STATUS } from "../types";
+import {
+  type BrightnessSchedule,
+  type ScheduleItem,
+  type Store,
+  type StoreActions,
+  SYSTEM_STATUS,
+} from "../types";
 import { ToastProvider } from "./toast";
 
-const ws = createReconnectingWS(
+const ws = makeReconnectingWS(
   `${
     import.meta.env.PROD
       ? `${window.location.protocol === "https:" ? "wss:" : "ws:"}//${window.location.host}/`
       : import.meta.env.VITE_WS_URL
   }ws`,
 );
+const LIVE_PREVIEW_STORAGE_KEY = "livePreview";
+
+const readLivePreview = () => {
+  try {
+    return localStorage.getItem(LIVE_PREVIEW_STORAGE_KEY) !== "false";
+  } catch {
+    return true;
+  }
+};
+
+const sendLivePreview = (enabled: boolean) =>
+  ws.send(JSON.stringify({ event: "live-preview", enabled }));
+
 ws.addEventListener("open", (event) => {
   (event.currentTarget as WebSocket).binaryType = "arraybuffer";
+  // the device subscribes every new connection, so only opting out is needed
+  if (!mainStore.livePreview) {
+    sendLivePreview(false);
+  }
 });
 
 const wsState = createWSState(ws);
@@ -26,8 +49,16 @@ const [mainStore, setStore] = createStore<Store>({
   rotation: 0,
   plugins: [],
   plugin: 1,
+  baseBrightness: 0,
   brightness: 0,
   maxBrightness: 255,
+  brightnessSchedule: {
+    enabled: false,
+    startTime: "22:00",
+    endTime: "07:00",
+    brightness: 64,
+    active: false,
+  },
   artnetUniverse: 1,
   GOLDelay: 150,
   indexMatrix: [...new Array(256)].map((_, i) => i),
@@ -36,6 +67,8 @@ const [mainStore, setStore] = createStore<Store>({
   connectionState: wsState,
   connectionStatus: connectionStatus[0],
   schedule: [],
+  livePreview: readLivePreview(),
+  power: true,
   audioWaveAutoAdjust: true,
   audioWaveGain: 0.5,
   audioWaveNoiseFloor: 0.4,
@@ -43,26 +76,43 @@ const [mainStore, setStore] = createStore<Store>({
   audioWaveContrast: 1.6,
 });
 
+const set =
+  <K extends keyof Store>(key: K) =>
+  (value: Store[K]) =>
+    setStore((s) => {
+      s[key] = value;
+    });
+
 const actions: StoreActions = {
-  setIsActiveScheduler: (isActive) => setStore("isActiveScheduler", isActive),
-  setRotation: (rotation) => setStore("rotation", rotation),
-  setPlugins: (plugins) => setStore("plugins", plugins),
-  setPlugin: (plugin) => setStore("plugin", plugin),
-  setBrightness: (brightness) => setStore("brightness", brightness),
-  setMaxBrightness: (maxBrightness) => setStore("maxBrightness", maxBrightness),
-  setArtnetUniverse: (artnetUniverse) => setStore("artnetUniverse", artnetUniverse),
-  setGOLDelay: (GOLDelay) => setStore("GOLDelay", GOLDelay),
-  setIndexMatrix: (indexMatrix) => setStore("indexMatrix", indexMatrix),
-  setLeds: (leds) => setStore("leds", leds),
-  setSystemStatus: (systemStatus: SYSTEM_STATUS) => setStore("systemStatus", systemStatus),
-  setSchedule: (items: ScheduleItem[]) => setStore("schedule", items),
-  setAudioWaveAutoAdjust: (enabled: boolean) => setStore("audioWaveAutoAdjust", enabled),
-  setAudioWaveGain: (audioWaveGain: number) => setStore("audioWaveGain", audioWaveGain),
-  setAudioWaveNoiseFloor: (audioWaveNoiseFloor: number) =>
-    setStore("audioWaveNoiseFloor", audioWaveNoiseFloor),
-  setAudioWaveContrast: (contrast: number) => setStore("audioWaveContrast", contrast),
-  setAudioWaveGradient: (audioWaveGradient: number) =>
-    setStore("audioWaveGradient", audioWaveGradient),
+  setIsActiveScheduler: set("isActiveScheduler"),
+  setRotation: set("rotation"),
+  setPlugins: set("plugins"),
+  setPlugin: set("plugin"),
+  setBaseBrightness: set("baseBrightness"),
+  setBrightness: set("brightness"),
+  setMaxBrightness: set("maxBrightness"),
+  setBrightnessSchedule: set("brightnessSchedule"),
+  setArtnetUniverse: set("artnetUniverse"),
+  setGOLDelay: set("GOLDelay"),
+  setIndexMatrix: set("indexMatrix"),
+  setLeds: set("leds"),
+  setSystemStatus: set("systemStatus"),
+  setSchedule: set("schedule"),
+  setPower: set("power"),
+  setAudioWaveAutoAdjust: set("audioWaveAutoAdjust"),
+  setAudioWaveGain: set("audioWaveGain"),
+  setAudioWaveNoiseFloor: set("audioWaveNoiseFloor"),
+  setAudioWaveGradient: set("audioWaveGradient"),
+  setAudioWaveContrast: set("audioWaveContrast"),
+  setLivePreview: (enabled) => {
+    set("livePreview")(enabled);
+    try {
+      localStorage.setItem(LIVE_PREVIEW_STORAGE_KEY, String(enabled));
+    } catch {
+      // preference is only kept for this session
+    }
+    sendLivePreview(enabled);
+  },
   send: ws.send,
 };
 
@@ -77,15 +127,27 @@ const isValidBoolean = (value: unknown): value is boolean => typeof value === "b
 
 const isValidArray = (value: unknown): value is unknown[] => Array.isArray(value);
 
+const isBrightnessSchedule = (value: unknown): value is BrightnessSchedule => {
+  if (!value || typeof value !== "object") return false;
+  const schedule = value as Record<string, unknown>;
+  return (
+    isValidBoolean(schedule.enabled) &&
+    typeof schedule.startTime === "string" &&
+    typeof schedule.endTime === "string" &&
+    isValidNumber(schedule.brightness) &&
+    isValidBoolean(schedule.active)
+  );
+};
+
 export const StoreProvider = (props?: { value?: Store; children?: JSX.Element }) => {
   const messageEvent = createEventSignal<{ message: MessageEvent }>(ws, "message");
   const errorEvent = createEventSignal<{ error: Event }>(ws, "error");
 
-  createEffect(() => {
-    const state = wsState();
-
+  createEffect(wsState, (state) => {
     if (state >= 0 && state < connectionStatus.length) {
-      setStore("connectionStatus", connectionStatus[state]);
+      setStore((s) => {
+        s.connectionStatus = connectionStatus[state];
+      });
     }
 
     if (state === WebSocket.CLOSED || state === WebSocket.CLOSING) {
@@ -93,19 +155,23 @@ export const StoreProvider = (props?: { value?: Store; children?: JSX.Element })
     }
   });
 
-  createEffect(() => {
-    const error = errorEvent();
+  createEffect(errorEvent, (error) => {
     if (error) {
       console.error("WebSocket error occurred:", error);
     }
   });
 
-  createEffect(() => {
+  createEffect(messageEvent, (event) => {
     try {
-      const data = messageEvent()?.data;
+      const data = event?.data;
       if (data instanceof ArrayBuffer) {
         if (data.byteLength === 256) {
-          actions.setLeds(Array.from(new Uint8Array(data)));
+          const frame = new Uint8Array(data);
+          // the device can resend an identical frame, skip it so nothing redraws
+          const unchanged = untrack(() => frame.every((value, i) => value === mainStore.leds[i]));
+          if (!unchanged) {
+            actions.setLeds(Array.from(frame));
+          }
         }
         return;
       }
@@ -117,73 +183,88 @@ export const StoreProvider = (props?: { value?: Store; children?: JSX.Element })
       }
 
       switch (json.event) {
-        case "info":
-          batch(() => {
-            if (
-              isValidNumber(json.status) &&
-              json.status >= 0 &&
-              json.status < Object.values(SYSTEM_STATUS).length
-            ) {
-              actions.setSystemStatus(Object.values(SYSTEM_STATUS)[json.status]);
-            }
+        case "info": {
+          if (
+            isValidNumber(json.status) &&
+            json.status >= 0 &&
+            json.status < Object.values(SYSTEM_STATUS).length
+          ) {
+            actions.setSystemStatus(Object.values(SYSTEM_STATUS)[json.status]);
+          }
 
-            if (isValidNumber(json.rotation)) {
-              actions.setRotation(json.rotation);
-            }
+          if (isValidNumber(json.rotation)) {
+            actions.setRotation(json.rotation);
+          }
 
-            if (isValidNumber(json.brightness)) {
-              actions.setBrightness(json.brightness);
-            }
+          if (isValidNumber(json.baseBrightness)) {
+            actions.setBaseBrightness(json.baseBrightness);
+          }
 
-            if (isValidNumber(json.maxBrightness) && json.maxBrightness > 0) {
-              actions.setMaxBrightness(json.maxBrightness);
-            }
+          if (isValidNumber(json.brightness)) {
+            actions.setBrightness(json.brightness);
+          }
 
-            if (isValidBoolean(json.scheduleActive)) {
-              actions.setIsActiveScheduler(json.scheduleActive);
-            }
+          if (isValidNumber(json.maxBrightness) && json.maxBrightness > 0) {
+            actions.setMaxBrightness(json.maxBrightness);
+          }
 
-            if (isValidArray(json.schedule)) {
-              actions.setSchedule(json.schedule as ScheduleItem[]);
-            }
+          if (isBrightnessSchedule(json.brightnessSchedule)) {
+            actions.setBrightnessSchedule(json.brightnessSchedule);
+          }
 
-            if (!mainStore.plugins.length && isValidArray(json.plugins)) {
-              actions.setPlugins(json.plugins);
-            }
+          if (isValidBoolean(json.power)) {
+            actions.setPower(json.power);
+          }
 
-            if (isValidNumber(json.plugin)) {
-              actions.setPlugin(json.plugin);
-            }
+          if (isValidBoolean(json.audioWaveAutoAdjust)) {
+            actions.setAudioWaveAutoAdjust(json.audioWaveAutoAdjust);
+          }
 
-            if (isValidBoolean(json.audioWaveAutoAdjust)) {
-              actions.setAudioWaveAutoAdjust(json.audioWaveAutoAdjust);
-            }
+          if (isValidNumber(json.audioWaveGain)) {
+            actions.setAudioWaveGain(json.audioWaveGain);
+          }
 
-            if (isValidNumber(json.audioWaveGain)) {
-              actions.setAudioWaveGain(json.audioWaveGain);
-            }
+          if (isValidNumber(json.audioWaveNoiseFloor)) {
+            actions.setAudioWaveNoiseFloor(json.audioWaveNoiseFloor);
+          }
 
-            if (isValidNumber(json.audioWaveNoiseFloor)) {
-              actions.setAudioWaveNoiseFloor(json.audioWaveNoiseFloor);
-            }
+          if (isValidNumber(json.audioWaveGradient)) {
+            actions.setAudioWaveGradient(json.audioWaveGradient);
+          }
 
-            if (isValidNumber(json.audioWaveContrast)) {
-              actions.setAudioWaveContrast(json.audioWaveContrast);
-            }
+          if (isValidNumber(json.audioWaveContrast)) {
+            actions.setAudioWaveContrast(json.audioWaveContrast);
+          }
 
-            if (isValidNumber(json.audioWaveGradient)) {
-              actions.setAudioWaveGradient(json.audioWaveGradient);
-            }
+          if (isValidBoolean(json.scheduleActive)) {
+            actions.setIsActiveScheduler(json.scheduleActive);
+          }
 
-            if (mainStore.plugin === 1) {
-              actions.setIndexMatrix([...new Array(256)].map((_, i) => i));
-            }
+          if (isValidArray(json.schedule)) {
+            actions.setSchedule(json.schedule as ScheduleItem[]);
+          }
 
-            if (isValidArray(json.data)) {
-              actions.setLeds(json.data as number[]);
-            }
-          });
+          if (!untrack(() => mainStore.plugins.length) && isValidArray(json.plugins)) {
+            actions.setPlugins(json.plugins);
+          }
+
+          // store reads lag behind writes until the next flush, so the
+          // plugin just received is used instead of reading it back
+          const plugin = isValidNumber(json.plugin) ? json.plugin : untrack(() => mainStore.plugin);
+
+          if (isValidNumber(json.plugin)) {
+            actions.setPlugin(json.plugin);
+          }
+
+          if (plugin === 1) {
+            actions.setIndexMatrix([...new Array(256)].map((_, i) => i));
+          }
+
+          if (isValidArray(json.data)) {
+            actions.setLeds(json.data as number[]);
+          }
           break;
+        }
       }
     } catch (error) {
       console.error("Failed to parse WebSocket message:", error);
@@ -192,7 +273,7 @@ export const StoreProvider = (props?: { value?: Store; children?: JSX.Element })
 
   return (
     <ToastProvider>
-      <StoreContext.Provider value={store}>{props?.children}</StoreContext.Provider>
+      <StoreContext value={store}>{props?.children}</StoreContext>
     </ToastProvider>
   );
 };
