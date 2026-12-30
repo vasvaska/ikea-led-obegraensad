@@ -98,6 +98,16 @@ g++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/audio_auto_level_test.cpp -
 ./audio_auto_level_test
 ```
 
+### Updates from the original project
+
+Fixes and core features are merged from the original project; its new plugins are
+left out on purpose. Settings (weather location, time server, time zone and an
+optional Home Assistant MQTT connection) are now on the **Settings** page of the
+WebGUI, which replaces `/config`. **Night Mode** dims the lamp on a schedule. The
+Home Assistant connection is off by default and independent of the Adafruit IO
+connection configured in `vassecrets.h`. Holding the button for five seconds
+while powering on clears the stored WiFi credentials.
+
 ### Schematic/Wiring Diagram:
 <img width="500" alt="AudioWavePlugin_Schematic" src="https://github.com/user-attachments/assets/01426889-4912-4d27-8101-cacff999456c" />
 

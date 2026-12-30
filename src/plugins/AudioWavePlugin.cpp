@@ -308,7 +308,7 @@ void AudioWavePlugin::setupI2S_()
   // Pass NULL for tx_handle — RX-only simplex mode.
   // I2S_NUM_AUTO lets the driver pick a free controller automatically.
   i2s_chan_config_t chanCfg =
-      I2S_CHANNEL_DEFAULT_CONFIG((i2s_port_t)AUDIO_WAVE_I2S_PORT, I2S_ROLE_MASTER);
+      I2S_CHANNEL_DEFAULT_CONFIG(AUDIO_WAVE_I2S_PORT, I2S_ROLE_MASTER);
   chanCfg.dma_desc_num = 4;    // number of DMA descriptors (was dma_buf_count)
   chanCfg.dma_frame_num = 128; // frames per DMA buffer (was dma_buf_len)
 
