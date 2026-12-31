@@ -60,6 +60,7 @@ void AudioWavePlugin::setup()
   gradient_ = fmaxf(0.01f, fminf(3.0f, storage.getFloat("gradient", gradient_)));
   contrast_ = fmaxf(0.01f, fminf(3.0f, storage.getFloat("audioContrast", contrast_)));
   autoAdjust_ = storage.getBool("audioAuto", true);
+  // An unknown style, such as one saved by a test build, falls back to the wave
   const uint8_t style = storage.getUChar("audioStyle", 0);
   style_ = style < (uint8_t)AudioWaveStyle::Count ? (AudioWaveStyle)style : AudioWaveStyle::Wave;
   storage.end();
@@ -174,12 +175,11 @@ void AudioWavePlugin::loop()
   // Scroll at a stable 30 fps, independent of audio read/task timing.
   if (millis() - lastFrameMillis_ >= 33)
   {
-    const float frameSeconds = fminf(0.1f, (millis() - lastFrameMillis_) * 0.001f);
     lastFrameMillis_ = millis();
     memmove(&history_[0], &history_[1], (COLS - 1) * sizeof(float));
     history_[COLS - 1] = amplitude_;
     if (styles_)
-      styles_->frame(style_, amplitude_, frameSeconds);
+      styles_->frame(amplitude_);
     // 7. Render
     renderToScreen_();
   }
@@ -328,7 +328,7 @@ void AudioWavePlugin::setupI2S_()
 
   memset(i2sBuf_, 0, bufBytes);
 
-  // About 21 KB, only while Audio Wave runs. Without it the wave still works.
+  // Only needed while Audio Wave runs. Without it the wave still works.
   if (!styles_)
   {
     void* memory = heap_caps_malloc_prefer(sizeof(AudioWaveStyles),

@@ -54,7 +54,7 @@ public:
   //   { "noiseFloor":  <float 0.0–0.5> }  absolute RMS threshold subtracted before scaling
   //   { "contrast":    <float 0.01–3.0> }  beat-to-gap brightness contrast
   //   { "gradient":    <float 0.01–3.0> }  brightness falloff gamma
-  //   { "style":       <int 0–3> }         wave, ripples, centre out, spectrum
+  //   { "style":       <int 0–2> }         wave, ripples, centre out
   void websocketHook(JsonDocument& request) override;
 
   void appendStatus(JsonDocument& response);

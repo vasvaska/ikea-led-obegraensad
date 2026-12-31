@@ -13,57 +13,35 @@ enum class AudioWaveStyle : uint8_t
   Wave = 0,
   Ripples = 1,
   CentreOut = 2,
-  Spectrum = 3,
   Count
 };
 
 // Everything the extra styles need besides the overall amplitude: a kick
-// detector, a longer amplitude history and a small spectrum. It has no hardware
-// access, so it can be tested on a computer.
+// detector and a longer amplitude history. It has no hardware access, so it can
+// be tested on a computer.
 class AudioWaveStyles
 {
 public:
   static constexpr int SIZE = 16;
   static constexpr int PIXELS = SIZE * SIZE;
   static constexpr int HISTORY = 32;
-  static constexpr int FFT_SIZE = 1024; // 43 Hz per bin at 44.1 kHz
-  static constexpr int BARS = SIZE;
-  static constexpr float SAMPLE_RATE = 44100.0f;
 
   AudioWaveStyles()
   {
-    for (int i = 0; i < FFT_SIZE; ++i)
-      window_[i] = 0.5f - 0.5f * std::cos(2.0f * PI_F * i / FFT_SIZE);
-    for (int i = 0; i < FFT_SIZE / 2; ++i)
-    {
-      cos_[i] = std::cos(2.0f * PI_F * i / FFT_SIZE);
-      sin_[i] = std::sin(2.0f * PI_F * i / FFT_SIZE);
-    }
-    // Sixteen logarithmic bands from 60 Hz to 11 kHz
-    for (int i = 0; i <= BARS; ++i)
-      edges_[i] = 60.0f * std::pow(11000.0f / 60.0f, static_cast<float>(i) / BARS) * FFT_SIZE /
-                  SAMPLE_RATE;
     reset();
   }
 
   void reset()
   {
-    std::memset(ring_, 0, sizeof(ring_));
     std::memset(history_, 0, sizeof(history_));
-    std::memset(bars_, 0, sizeof(bars_));
-    std::memset(caps_, 0, sizeof(caps_));
-    std::memset(capHold_, 0, sizeof(capHold_));
     for (Ring& ring : rings_)
       ring.strength = 0.0f;
-    ringPos_ = 0;
     dcIn_ = dcOut_ = low1_ = low2_ = bassPower_ = 0.0f;
     bassCount_ = 0;
     bassEnvelope_ = bassPeak_ = bassAverage_ = ampAverage_ = 0.0f;
     sinceBeat_ = 1.0f;
     pendingBeat_ = 0.0f;
     beats_ = 0;
-    presence_ = 0.0f;
-    haveBands_ = false;
   }
 
   // Every microphone sample, in order. The high-pass runs on across blocks, so
@@ -78,8 +56,6 @@ public:
       low1_ += 0.01975f * (dcOut_ - low1_); // two poles at 140 Hz
       low2_ += 0.01975f * (low1_ - low2_);
       bassPower_ += low2_ * low2_;
-      ring_[ringPos_] = dcOut_;
-      ringPos_ = (ringPos_ + 1) % FFT_SIZE;
     }
     bassCount_ += count;
   }
@@ -120,12 +96,10 @@ public:
   }
 
   // Advances one frame. Runs for every style, so that switching is seamless.
-  // Only the spectrum pays for a Fourier transform.
-  void frame(AudioWaveStyle style, float amplitude, float dt)
+  void frame(float amplitude)
   {
     std::memmove(&history_[1], &history_[0], (HISTORY - 1) * sizeof(float));
     history_[0] = clamp01(amplitude);
-    presence_ = std::max(history_[0], follow(presence_, 0.0f, dt, 0.5f));
 
     for (Ring& ring : rings_)
     {
@@ -144,11 +118,6 @@ public:
       slot->strength = 0.45f + 0.55f * pendingBeat_;
       pendingBeat_ = 0.0f;
     }
-
-    if (style == AudioWaveStyle::Spectrum)
-      updateBars_(dt);
-    else
-      haveBands_ = false; // learn afresh next time
   }
 
   void render(AudioWaveStyle style,
@@ -164,21 +133,14 @@ public:
       renderRipples_(gradient, softened, out);
     else if (style == AudioWaveStyle::CentreOut)
       renderCentreOut_(gradient, softened, out);
-    else if (style == AudioWaveStyle::Spectrum)
-      renderSpectrum_(out);
   }
 
   uint32_t beats() const
   {
     return beats_;
   }
-  float bar(int index) const
-  {
-    return bars_[index];
-  }
 
 private:
-  static constexpr float PI_F = 3.14159265f;
   static constexpr float RIPPLE_SPEED = 0.52f; // pixels per frame, 15 a second
 
   struct Ring
@@ -263,114 +225,11 @@ private:
     }
   }
 
-  void renderSpectrum_(uint8_t* out) const
-  {
-    for (int x = 0; x < BARS; ++x)
-    {
-      for (int up = 0; up < SIZE; ++up)
-      {
-        const float coverage = clamp01(bars_[x] - up);
-        if (coverage > 0.0f)
-          out[(SIZE - 1 - up) * SIZE + x] = toByte(coverage * (0.08f + 0.32f * up / (SIZE - 1)));
-      }
-      if (caps_[x] > 0.5f)
-        out[(SIZE - 1 - std::min(SIZE - 1, static_cast<int>(std::lround(caps_[x])))) * SIZE + x] =
-            toByte(0.95f);
-    }
-  }
-
-  void updateBars_(float dt)
-  {
-    float level[BARS];
-    float loudest = -200.0f;
-    measureBands_(level);
-    if (!haveBands_)
-    {
-      for (int i = 0; i < BARS; ++i)
-        floor_[i] = peak_[i] = level[i];
-      haveBands_ = true;
-    }
-    // A small microphone hears bands very unequally and adds its own hiss, so
-    // each band learns its own background and its own loud level.
-    for (int i = 0; i < BARS; ++i)
-    {
-      floor_[i] = follow(floor_[i], level[i], dt, level[i] < floor_[i] ? 0.4f : 12.0f);
-      peak_[i] = std::max(level[i], follow(peak_[i], floor_[i], dt, 8.0f));
-      loudest = std::max(loudest, peak_[i]);
-    }
-    const float gate = std::min(1.0f, presence_ * 5.0f);
-    for (int i = 0; i < BARS; ++i)
-    {
-      // Bands far below the loudest stay short instead of being blown up
-      const float base = floor_[i] + 7.0f;
-      const float top = std::max({peak_[i], base + 12.0f, loudest - 30.0f});
-      const float target = (SIZE - 1) * gate * clamp01((level[i] - base) / (top - base));
-      bars_[i] = std::max(target, bars_[i] - 1.1f);
-      if (bars_[i] >= caps_[i])
-      {
-        caps_[i] = bars_[i];
-        capHold_[i] = 9;
-      }
-      else if (capHold_[i] > 0)
-        --capHold_[i];
-      else
-        caps_[i] = std::max(0.0f, caps_[i] - 0.35f);
-    }
-  }
-
-  // Mean power per band in dB, from the latest 23 ms
-  void measureBands_(float* level)
-  {
-    for (int i = 0, j = 0; i < FFT_SIZE; ++i)
-    {
-      re_[j] = ring_[(ringPos_ + i) % FFT_SIZE] * window_[i];
-      im_[j] = 0.0f;
-      int bit = FFT_SIZE >> 1;
-      for (; j & bit; bit >>= 1)
-        j ^= bit;
-      j |= bit;
-    }
-    for (int size = 2; size <= FFT_SIZE; size *= 2)
-    {
-      const int half = size / 2, stride = FFT_SIZE / size;
-      for (int start = 0; start < FFT_SIZE; start += size)
-      {
-        for (int k = 0; k < half; ++k)
-        {
-          const float c = cos_[k * stride], s = -sin_[k * stride];
-          const int a = start + k, b = a + half;
-          const float re = re_[b] * c - im_[b] * s, im = re_[b] * s + im_[b] * c;
-          re_[b] = re_[a] - re;
-          im_[b] = im_[a] - im;
-          re_[a] += re;
-          im_[a] += im;
-        }
-      }
-    }
-    for (int i = 0; i < BARS; ++i)
-    {
-      // Bands narrower than a bin still get the nearest one
-      const int first = std::max(1, static_cast<int>(std::lround(edges_[i])));
-      const int last =
-          std::min(FFT_SIZE / 2 - 1, std::max(first, static_cast<int>(std::lround(edges_[i + 1])) - 1));
-      float power = 0.0f;
-      for (int k = first; k <= last; ++k)
-        power += re_[k] * re_[k] + im_[k] * im_[k];
-      level[i] = 10.0f * std::log10(power / (last - first + 1) + 1e-9f);
-    }
-  }
-
-  float window_[FFT_SIZE], cos_[FFT_SIZE / 2], sin_[FFT_SIZE / 2];
-  float ring_[FFT_SIZE], re_[FFT_SIZE], im_[FFT_SIZE];
-  float edges_[BARS + 1];
   float history_[HISTORY]; // newest first
-  float bars_[BARS], caps_[BARS], floor_[BARS] = {}, peak_[BARS] = {};
-  uint8_t capHold_[BARS];
   Ring rings_[4];
-  int ringPos_, bassCount_;
+  int bassCount_;
   float dcIn_, dcOut_, low1_, low2_, bassPower_;
   float bassEnvelope_, bassPeak_, bassAverage_, ampAverage_;
-  float sinceBeat_, pendingBeat_, presence_;
+  float sinceBeat_, pendingBeat_;
   uint32_t beats_;
-  bool haveBands_;
 };
