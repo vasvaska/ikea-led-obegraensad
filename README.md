@@ -1,968 +1,682 @@
-<!-- markdownlint-disable MD024 -->
+<!-- markdownlint-disable MD024 MD033 -->
 
-# IKEA OBEGRÄNSAD Hack/Mod
+# MagicLamp: IKEA OBEGRÄNSAD with a music visualiser
 
-Turn your OBEGRÄNSAD LED Wall Lamp into a live drawing canvas and more!
+Custom firmware that turns the IKEA OBEGRÄNSAD LED wall lamp into a 16×16 display. It listens to your
+music, shows the weather and the next departures, runs a set of ambient animations, and is controlled
+from a web page on your own network.
 
-> **⚠ Disclaimer**: Use this code and instructions at your own risk! Improper use may damage the device.
-> **Contribute**: Have suggestions or improvements? Feel free to submit a PR or open an issue. 😊
+This is a fork of [ph1p/ikea-led-obegraensad](https://github.com/ph1p/ikea-led-obegraensad), which did the
+hard work of opening up the lamp. This version adds sound, voice control and its own selection of
+animations. See [Credits](#credits) for who did what.
 
-This work is a fork of ![ph1p/ikea-led-obergraensad](https://github.com/ph1p/ikea-led-obegraensad).
-
-Changes implemented:
-1) Addition of mDNS. -> no more IP-address guessing, remembering, router-level parking, etc.. The device is now
-   accessable @ "\<mylamp\>.local" within the local network.
-2) AudioWavePlugin - > Realtime sound visualisation using an I2S microphone (INMP441) and some light DSP. Demo below, sound on.
+**Audio Wave reacting to music (turn the sound on):**
 
 https://github.com/user-attachments/assets/46222c16-51b4-4458-968d-b1127fec356d
 
-3) Modified BigClockPlugin to pull and display public transport data.
-4) Amazon Alexa integration via Adafruit.IO MQTT-broker and an Amazon development python lambda-function (not in repo & currently disabled for testing)
-5) TSL Certificate check (not thouroughly tested.)
+> **⚠ Disclaimer**: You follow these instructions at your own risk. The mod opens the lamp and replaces its
+> controller, which can damage it.
 
-### Ambiance mode and MQTT
+## Contents
 
-Ambiance is virtual mode **14**. It starts a fixed, deliberately varied schedule
-of local visual animations, alternating calm, geometric, and energetic scenes.
-Network-backed information plugins and Audio Wave are deliberately excluded.
-Constellations is plugin **13** and receives a 70-second calm interval in the
-Ambiance schedule.
-
-Publish the integer `14` to the configured `MQTT_topic` to activate Ambiance
-from Alexa or another MQTT client. The existing customized plugin IDs `1`–`12`
-are unchanged.
-
-The MQTT command format also supports explicit mode and brightness commands on
-that same topic:
-
-```text
-mode:14
-brightness:40
-```
-
-Brightness is expressed as a percentage from `0` to `100`; legacy bare mode
-integers remain supported. See the bilingual interaction models and Lambda
-setup in [`alexa/README.md`](alexa/README.md).
-
-My setup uses an XIAO ESP32-S3 in combination with an INMP441 microphone. Both of which are in the box, and the back panel is
-mounted via double-sided tape.
-Audio Wave uses **Automatic adjustment** by default. It keeps a one-second
-rolling mean of microphone energy, with the strongest two 50 ms bins limited to
-the 90th-percentile energy to reject isolated transients. This volume estimate
-must stay above +3 dB for 500 ms, or below -3 dB for one second, before becoming
-the new baseline. Returning inside that band cancels the pending change. Gain
-moves smoothly towards each accepted baseline instead of following every beat.
-
-The beat envelope remains fast (8 ms attack / 70 ms release time constants).
-Noise-gate estimates are held through musical dynamics, updated on accepted
-volume changes, or raised conservatively after two seconds of nearly steady
-sound. The wave fades out while the one-second
-loudness (`audioWaveWindowRMS`) is only room noise: nothing is drawn below 0.20,
-and heights are unchanged from 0.28. If your room or music is quieter, lower
-`QUIET_RMS` and `AUDIBLE_RMS` in `include/AudioAutoLevel.h`. Starting Audio Wave requires one second of calibration. Sustained volume
-changes deliberately take longer than individual beat responses.
-
-Disable Automatic adjustment in the WebGUI to use the saved Gain and Noise Floor
-controls. Gradient Steepness and Beat contrast work in both modes, each adjustable from
-0.01 to 3.00 in steps of 0.01. Beat contrast controls
-the brightness difference between beats and their gaps, independently of height
-and the vertical gradient. Its exponent scales with the square root of the selected
-maximum brightness, preserving quieter beats when the panel is dimmed. At full
-brightness the contrast curve is unchanged. Only manual settings and the
-automatic/manual preference are saved to flash; learned levels remain in RAM.
-The scrolling waveform advances at about 30 frames per second. Its height is
-continuous, including partially lit edge pixels, and the centre brightness follows
-energy instead of staying fixed. The vertical gradient is anchored to the panel's
-rows rather than stretched to each column's height, so scrolling columns share a
-consistent fade. On ESP32, a separate 20 kHz PWM signal dims the
-panel through its active-low enable pin, preserving the full pixel gradient even
-at very low global brightness. Software dimming remains the fallback.
-
-Audio Wave has three **styles**, chosen in the WebGUI and saved on the lamp (0 to 2
-as `style` in the `audiowave` websocket event):
-
-- **Wave** is the scrolling waveform described above, and the default.
-- **Ripples** lets loudness leave the centre as a round gradient, with a ring for
-  each beat. Beats come from the bass, or from overall loudness when there is little.
-- **Centre out** opens the wave from the middle to both sides at half the speed.
-
-All styles use the same automatic or manual adjustment.
-
-The processor uses fresh microphone samples after a backlog and reports sample
-age, maximum processing gap, and drained blocks in its websocket diagnostics.
-`GET /api/info` reports whether hardware dimming is active (`hardwareBrightness`).
-
-For diagnostics, send `{ "event": "audiowave" }` over `/ws`. The `info` response
-includes `audioWaveAutoAdjust`, `audioWaveRawRMS`, `audioWaveLearnedFloor`,
-`audioWaveReference`, and `audioWaveAmplitude`. Hysteresis diagnostics include
-`audioWaveBaseline`, `audioWaveWindowRMS`, `audioWavePendingUpSeconds`,
-`audioWavePendingDownSeconds`, and `audioWaveBaselineChanges`. RMS values retain the existing
-microphone scaling so saved manual settings remain compatible.
-
-The firmware compiled before this change is saved locally as
-`pre_music_equilizer_firmware.bin` (SHA-256 in the adjacent `.sha256` file).
-To restore it, upload that binary at `http://magiclamp.local/update` as firmware.
-This restores the program; saved settings remain in device storage.
-
-The portable level processor can be tested with a host C++17 compiler:
-
-```sh
-g++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/audio_auto_level_test.cpp -o audio_auto_level_test
-./audio_auto_level_test
-g++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/audio_wave_styles_test.cpp -o audio_wave_styles_test
-./audio_wave_styles_test
-```
-
-### Updates from the original project
-
-Fixes and core features are merged from the original project; its new plugins are
-left out on purpose. Settings (weather location, time server, time zone and an
-optional Home Assistant MQTT connection) are now on the **Settings** page of the
-WebGUI, which replaces `/config`. **Night Mode** dims the lamp on a schedule. The
-Home Assistant connection is off by default and independent of the Adafruit IO
-connection configured in `vassecrets.h`. Holding the button for five seconds
-while powering on clears the stored WiFi credentials.
-
-### Schematic/Wiring Diagram:
-<img width="500" alt="AudioWavePlugin_Schematic" src="https://github.com/user-attachments/assets/01426889-4912-4d27-8101-cacff999456c" />
-
-
-## Original ReadMe onwards
-
-![ezgif-3-2019fca7a4](https://user-images.githubusercontent.com/15351728/200184222-a590575d-983d-4ab8-a322-c6bcf433d364.gif)
-
-
-## Table of Contents
-
-- [Features](#features)
-- [Quick Start](#quick-start)
-- [Hardware Setup](#hardware-setup)
-  - [Opening the Lamp](#opening-the-lamp)
-  - [Understanding the Panels](#understanding-the-panels)
-  - [Pin Configuration](#pin-configuration)
-  - [Alternate Button Wiring](#alternate-button-wiring)
-- [Software Setup](#software-setup)
-  - [ESP32 Setup with VS Code and PlatformIO](#esp32-setup-with-vs-code-and-platformio)
-  - [WiFi Configuration](#wifi-configuration)
-- [OTA Updates](#ota-updates)
-  - [Configuration](#configuration)
-  - [Upload Methods](#upload-methods)
-  - [Visual Feedback](#visual-feedback)
-- [HTTP API Reference](#http-api-reference)
-  - [Device Information](#device-information)
-  - [Plugin Control](#plugin-control)
-  - [Display Control](#display-control)
-  - [Message Display](#message-display)
-  - [Plugin Scheduler](#plugin-scheduler)
-  - [Storage Management](#storage-management)
-- [DDP (Display Data Protocol)](#ddp-display-data-protocol)
-- [Home Assistant Integration](#home-assistant-integration)
+- [What it does](#what-it-does)
+- [Display modes](#display-modes)
+- [Audio Wave](#audio-wave)
+- [Hardware](#hardware)
+- [Installing the firmware](#installing-the-firmware)
+- [Using the lamp](#using-the-lamp)
+- [Updating over WiFi](#updating-over-wifi)
+- [Alexa and Adafruit IO](#alexa-and-adafruit-io)
+- [Home Assistant](#home-assistant)
+- [HTTP API](#http-api)
+- [WebSocket](#websocket)
+- [Plugins that are not switched on](#plugins-that-are-not-switched-on)
 - [Development](#development)
-  - [Plugin Development](#plugin-development)
 - [Troubleshooting](#troubleshooting)
+- [Credits](#credits)
 
-## Features
+## What it does
+
+- **Music visualiser** with a microphone inside the lamp, three styles, and levels that adjust themselves
+  to the room.
+- **Web interface** with a live preview, brightness, rotation, on/off, a mode scheduler and settings.
+- **Night Mode** that dims the lamp between two times of day.
+- **Hardware dimming** on ESP32. The whole panel is dimmed with a 20 kHz signal, so fades stay smooth even
+  at very low brightness.
+- **Voice control** through a custom Alexa skill in German and English.
+- **Home Assistant** support over MQTT, with automatic discovery.
+- **No IP address to remember.** On ESP32 the lamp announces itself as `http://<hostname>.local`.
+- **Updates over WiFi**, once the first version is installed over USB.
+- **HTTP and WebSocket APIs** for your own scripts.
+
+## Display modes
+
+| ID  | Mode           | What it shows                                                    |
+| :-: | -------------- | ---------------------------------------------------------------- |
+|  1  | Stars          | Animation                                                        |
+|  2  | Lines          | Animation                                                        |
+|  3  | Circle         | Animation                                                        |
+|  4  | Matrix Rain    | Animation                                                        |
+|  5  | Firework       | Animation                                                        |
+|  6  | WL Clock       | Time, plus the next two Wiener Linien departures as bars         |
+|  7  | Weather        | Temperature and an icon, from [wttr.in](https://wttr.in)         |
+|  8  | Blobs          | Animation                                                        |
+|  9  | Wave           | Animation                                                        |
+| 10  | Bubbles        | Animation                                                        |
+| 11  | Meteor Shower  | Animation                                                        |
+| 12  | Audio Wave     | Live [music visualiser](#audio-wave)                             |
+| 13  | Constellations | Animation                                                        |
+| 14  | Ambiance       | Cycles through the ten animations, alternating calm and lively   |
+
+**WL Clock** draws the time in large digits. The bar up the left edge is the next departure and the bar
+along the bottom is the one after it, with one pixel per minute up to 15.
+
+**Ambiance** is not an animation of its own but a fixed playlist that takes about eight minutes. It leaves
+out WL Clock, Weather and Audio Wave. Starting it does not overwrite a schedule you saved.
+
+> **The IDs above are for the full ESP32-S3 build with a `vassecrets.h` file.** IDs are handed out in order,
+> so they shift when a mode is left out: WL Clock needs [`vassecrets.h`](#2-add-your-private-settings-optional),
+> and Audio Wave is only in the `esp32s3` builds. Ambiance uses the IDs in this table, so without those two
+> modes its playlist does not match. `GET /api/info` lists the IDs your lamp really uses.
+
+## Audio Wave
+
+Audio Wave listens through an INMP441 I2S microphone and draws what it hears. The sound is
+processed on the lamp itself and is never recorded or sent anywhere.
+
+### Styles
+
+Choose the style in the web interface while Audio Wave is running. The lamp remembers it.
+
+| Style              | `style` | What it looks like                                                      |
+| ------------------ | :-----: | ----------------------------------------------------------------------- |
+| **Wave** (default) |    0    | A waveform that scrolls across the panel                                |
+| **Ripples**        |    1    | A round glow that grows from the centre, with a ring for each beat      |
+| **Centre out**     |    2    | The wave opens from the middle towards both sides, at half the speed    |
+
+Ripples takes its beats from the bass, or from the overall loudness when there is little bass. All three
+styles use the settings below.
+
+### Settings
+
+| Setting              | Range        | What it does                                                         |
+| -------------------- | ------------ | -------------------------------------------------------------------- |
+| Automatic adjustment | on / off     | Follows the volume of the music and the noise in the room. On by default |
+| Gain                 | 0.01 to 2.00 | Sensitivity. Only used when automatic adjustment is off              |
+| Noise floor          | 0 to 0.500   | Sound below this is ignored. Only used when automatic adjustment is off |
+| Beat contrast        | 0.01 to 3.00 | How much darker the gaps between beats are                           |
+| Gradient steepness   | 0.01 to 3.00 | How quickly the light fades away from the centre                     |
 
 <details>
-  <summary>Click to expand feature list</summary>
+<summary><b>How automatic adjustment works</b></summary>
 
-**General Features:**
+- **Slow for volume, fast for beats.** The lamp tracks the average loudness of the last second and ignores
+  single loud bangs. Beats are followed separately, with an 8 ms attack and a 70 ms release.
+- **It only moves for real changes.** The volume has to stay more than 3 dB louder for half a second, or
+  more than 3 dB quieter for a full second, before the lamp accepts a new level. It then moves there
+  smoothly, so a quiet passage does not make the picture jump.
+- **Quiet rooms stay dark.** Nothing is drawn while the one-second loudness is below 0.20, and the picture
+  is at full height from 0.28. These values were tuned to one room with a PC fan. If yours is quieter or
+  louder, change `QUIET_RMS` and `AUDIBLE_RMS` in `include/AudioAutoLevel.h`.
+- **It needs a second to start** because it first listens to the room.
+- **Learned levels are not saved.** Only your own settings and the on/off choice survive a restart.
 
-- Persist your drawing
-- Rotate image
-- Live Drawing
-- OTA Update
-- WiFi Control
-- Web GUI
-- Load an image
-- Switch plugin by pressing the button
-- Schedule Plugins to switch after "n" seconds
-
-**Available Plugins:**
-
-- Draw
-- Game of Life
-- Breakout
-- Snake
-- Stars
-- Constellations
-- Lines
-- Circle
-- Clock
-- Big Clock
-- Weather
-- Rain
-- Animation (with Animation Creator in Web UI)
-- Firework
-- DDP (Display Data Protocol)
-- Pong Clock
+Beat contrast is also balanced against the brightness you set, so quieter beats stay visible on a dimmed
+lamp.
 
 </details>
 
-## Quick Start
+<details>
+<summary><b>Reading the live values</b></summary>
 
-https://github.com/user-attachments/assets/ddf91be1-2c95-4adc-b178-05b0781683cc
+Send `{"event": "audiowave"}` to the [WebSocket](#websocket) at `/ws`. The `info` reply then includes, among
+others:
 
-Control the lamp using the built-in web GUI. Find the device IP address via:
+| Field                                                          | Meaning                                    |
+| -------------------------------------------------------------- | ------------------------------------------ |
+| `audioWaveRawRMS`                                              | Loudness of the latest sample block        |
+| `audioWaveWindowRMS`                                           | Loudness over the last second              |
+| `audioWaveBaseline`                                            | The volume level currently accepted        |
+| `audioWaveLearnedFloor`, `audioWaveReference`                  | Learned noise floor and loud level         |
+| `audioWaveAmplitude`                                           | What is being drawn                        |
+| `audioWavePendingUpSeconds`, `audioWavePendingDownSeconds`     | How long a volume change has been building |
+| `audioWaveSampleAgeMs`, `audioWaveMaxSampleGapMs`              | Whether the microphone is keeping up       |
 
-- Serial monitor output
-- Router admin panel
+</details>
 
----
+## Hardware
 
-## Hardware Setup
+### What you need
 
-This software is designed for ESP32 Dev Boards but can work with other Arduino boards (WiFi, OTA, and web server features will need to be removed for non-ESP boards).
+- An IKEA OBEGRÄNSAD LED wall lamp
+- A **Seeed Studio XIAO ESP32-S3**. This is what this version is built for and tested on
+- An **INMP441** I2S microphone, for Audio Wave
+- A soldering iron, thin wire, and double-sided tape to close the back
 
-**Supported Boards:**
+[Other boards](#other-boards) work too, but without Audio Wave.
 
-- ESP32 Dev Board (recommended)
-- TTGO LoRa32 V2.1 (T3_V1.6.1)
-- ESP8266, e.g. NodeMCUv2 or Wemos D1 mini (with limitations: per-pixel brightness only works when storage and global brightness are disabled)
+### Opening the lamp
 
-<img src="https://user-images.githubusercontent.com/15351728/200148521-86d0f9e6-2c41-4707-b2d9-8aa24a0e440e.jpg" width="60%" />
+IKEA uses rivets instead of screws:
 
-### Opening the Lamp
+1. Push a screwdriver between the rivets and the back panel.
+2. Carefully lever it open with a second tool.
+3. Drilling the rivets out is cleaner, but permanent.
 
-IKEA uses rivets instead of regular screws. To open:
+<img src="https://user-images.githubusercontent.com/15351728/200183585-39c1668d-665b-4c12-bcbb-387aec1d3874.JPG" width="60%" alt="The inside of the lamp with its four LED panels" />
 
-1. Insert a screwdriver between the rivets and back panel
-2. Carefully pry open with a second object
-3. Alternative: Drill out the rivets (cleaner but permanent)
+Inside are four identical panels with 64 LEDs each. You need the lowest one, which has six connectors along
+the bottom edge for your board. **Remove the original microcontroller** at the top of that panel.
 
-### Understanding the Panels
+<img src="https://user-images.githubusercontent.com/86414213/205998862-e9962695-1328-49ea-b546-be592cbad3c2.jpg" width="90%" alt="The connectors on the lowest panel" />
 
-<img src="https://user-images.githubusercontent.com/15351728/200183585-39c1668d-665b-4c12-bcbb-387aec1d3874.JPG" width="60%" />
+### Wiring the XIAO ESP32-S3
 
-Inside you'll find 4 identical plates with 64 LEDs each (in 4 fields). Focus on the lowest plate:
+<img width="500" alt="Wiring diagram for the XIAO ESP32-S3, the lamp and the INMP441 microphone" src="https://github.com/user-attachments/assets/01426889-4912-4d27-8101-cacff999456c" />
 
-- 6 connectors at the bottom edge (connection points for your board)
-- Original microcontroller at the top (must be removed)
+| Lamp             | XIAO ESP32-S3 |
+| ---------------- | ------------- |
+| GND              | GND           |
+| VCC              | 5V (VUSB)     |
+| EN (enable)      | D1 (GPIO2)    |
+| IN (data)        | D10 (GPIO9)   |
+| CLK (clock)      | D8 (GPIO7)    |
+| CLA (latch)      | D7 (GPIO44)   |
+| Button, one end  | D9 (GPIO8)    |
+| Button, other end | GND          |
 
-<img src="https://user-images.githubusercontent.com/86414213/205998862-e9962695-1328-49ea-b546-be592cbad3c2.jpg" width="90%" />
+| INMP441 microphone | XIAO ESP32-S3 |
+| ------------------ | ------------- |
+| VDD                | 3V3           |
+| GND                | GND           |
+| L/R                | GND           |
+| WS                 | D3 (GPIO4)    |
+| SCK                | D4 (GPIO5)    |
+| SD                 | D5 (GPIO6)    |
 
-### Pin Configuration
+L/R has to go to GND, because the firmware only listens to the left channel. The pins are set in
+[`include/constants.h`](include/constants.h). This wiring differs from the XIAO wiring in the original
+project, which uses the pins that the microphone needs here.
 
-Connect the pins as shown below. Remember to configure them in `include/constants.h` according to your board.
+In the lamp shown above, the board and the microphone both sit inside the case and the back is held on with
+double-sided tape.
 
-|       LCD        | ESP32  | ESP32-C3 | TTGO LoRa32 | NodeMCUv2 | Wemos D1 mini | Lolin D32 (Pro) | Xiao ESP32S3 |
-| :--------------: | :----: | :------: | :---------: | :-------: | :-----------: | :-------------: | :----------: |
-|       GND        |  GND   |   GND    |     GND     |    GND    |      GND      |       GND       |     GND      |
-|       VCC        |   5V   |    5V    |     5V      |    VIN    |       5V      |       USB       |     VUSB     |
-| EN (PIN_ENABLE)  | GPIO26 |  GPIO3   |    IO22     | GPIO16 D0 |   GPIO16 D0   |     GPIO26      |  D4 (GPIO5)  |
-|  IN (PIN_DATA)   | GPIO27 |  GPIO4   |    IO23     | GPIO13 D7 |   GPIO13 D7   |     GPIO27      |  D10 (MOSI)  |
-| CLK (PIN_CLOCK)  | GPIO14 |  GPIO5   |    IO02     | GPIO14 D5 |   GPIO14 D5   |     GPIO14      |   D8 (SCK)   |
-| CLA (PIN_LATCH)  | GPIO12 |  GPIO6   |    IO15     | GPIO0 D3  |    GPIO0 D3   |     GPIO12      |  D5 (GPIO6)  |
-|  BUTTON one end  | GPIO16 |  GPIO7   |    IO21     | GPIO2 D4  |    GPIO2 D4   |     GPIO25      |  D3 (GPIO4)  |
-| BUTTON other end |  GND   |   GND    |     GND     |    GND    |      GND      |       GND       |     GND      |
+### Other boards
 
-<img src="https://user-images.githubusercontent.com/86414213/205999001-6213fc4f-be2f-4305-a17a-44fdc9349069.jpg" width="60%" />
+These have no Audio Wave. The ESP32, ESP32-C3 and ESP8266 columns match the pins in `include/constants.h`.
+For the TTGO and Lolin boards, change them there first.
 
-### Alternate Button Wiring
+| Lamp              | ESP32  | ESP32-C3 | ESP8266 (NodeMCUv2, D1 mini) | TTGO LoRa32 | Lolin D32 (Pro) |
+| ----------------- | :----: | :------: | :--------------------------: | :---------: | :-------------: |
+| GND               |  GND   |   GND    |             GND              |     GND     |       GND       |
+| VCC               |   5V   |    5V    |        VIN (NodeMCU), 5V (D1 mini) | 5V    |       USB       |
+| EN (enable)       | GPIO26 |  GPIO3   |         GPIO16 (D0)          |    IO22     |     GPIO26      |
+| IN (data)         | GPIO27 |  GPIO4   |         GPIO13 (D7)          |    IO23     |     GPIO27      |
+| CLK (clock)       | GPIO14 |  GPIO5   |         GPIO14 (D5)          |    IO02     |     GPIO14      |
+| CLA (latch)       | GPIO12 |  GPIO6   |          GPIO0 (D3)          |    IO15     |     GPIO12      |
+| Button, one end   | GPIO16 |  GPIO7   |          GPIO2 (D4)          |    IO21     |     GPIO25      |
+| Button, other end |  GND   |   GND    |             GND              |     GND     |       GND       |
 
-You can use the original button wiring without adding external connections. See [this issue](https://github.com/ph1p/ikea-led-obegraensad/issues/79) by [RBEGamer](https://github.com/RBEGamer) for details.
+ESP8266 boards also have no hardware dimming, WL Clock, Adafruit IO connection or `.local` name.
 
----
+You can use the lamp's original button without extra wires. See
+[this issue](https://github.com/ph1p/ikea-led-obegraensad/issues/79) by
+[RBEGamer](https://github.com/RBEGamer).
 
-## Software Setup
+## Installing the firmware
 
-### ESP32 Setup with VS Code and PlatformIO
+### 1. Get the code
 
-1. **Prerequisites**
-
-   - Install [Visual Studio Code](https://code.visualstudio.com/)
-   - Install the PlatformIO IDE extension from VS Code Extensions Marketplace
-
-2. **Clone the Project**
-
-   ```bash
-   git clone git@github.com:ph1p/ikea-led-obegraensad.git
-   cd ikea-led-obegraensad
-   code .
-   ```
-
-   PlatformIO will automatically load dependencies.
-
-3. **Connect ESP32**
-
-   - Connect your ESP32 via USB
-   - Verify the COM port in the PlatformIO Devices tab
-
-4. **Configure the Project**
-
-   - Run `PlatformIO: Clean` (Recycle bin icon in bottom toolbar)
-   - Copy `include/vassecrets.example.h` to the ignored `include/vassecrets.h` when you need local credentials or integrations
-   - ESP32 can use WiFi Manager; ESP8266 WiFi credentials belong in the local override file
-   - Configure variables in `include/constants.h`
-
-5. **Build the Project**
-
-   - Click the `PlatformIO Build` icon (bottom toolbar)
-   - If libraries are missing, install them via the PlatformIO Libraries tab
-   - Repeat `Clean` and `Build` until successful
-
-6. **Upload to ESP32**
-   - Click `PlatformIO Upload` (bottom toolbar)
-
-### WiFi Configuration
-
-**ESP32 (WiFi Manager - Recommended):**
-
-This project uses [tzapu's WiFiManager](https://github.com/tzapu/WiFiManager). After booting:
-
-1. Device attempts to connect to known access points
-2. If none available, creates network named `Ikea Display Setup WiFi`
-3. Connect to this network on any device
-4. Captive portal guides you through WiFi configuration
-5. Device reboots and connects to your network
-
-\*_Network name can be changed via `WIFI_MANAGER_SSID` in `include/constants.h`._
-
-**ESP8266 (Manual Configuration):**
-
-For ESP8266, WiFi Manager is not available. Copy `include/vassecrets.example.h` to `include/vassecrets.h`, then set `WIFI_SSID` and `WIFI_PASSWORD` there. The local file is ignored by Git.
-
----
-
-## OTA Updates
-
-Over-The-Air (OTA) updates allow you to upload new firmware wirelessly without a USB connection. This is powered by [ElegantOTA](https://github.com/ayushsharma82/ElegantOTA).
-
-### Configuration
-
-Before using OTA, configure the following:
-
-1. **Set OTA Credentials** in the ignored `include/vassecrets.h` (start from `include/vassecrets.example.h`):
-
-   ```cpp
-   #define OTA_USERNAME "admin"
-   #define OTA_PASSWORD "your-password"
-   ```
-
-2. **Configure Upload Settings** in `platformio.ini` (for the `esp32dev` environment):
-   ```ini
-   extra_scripts = upload.py
-   upload_protocol = custom
-   custom_upload_url = http://192.168.178.50  # Your device IP
-   custom_username = admin
-   custom_password = your-password
-   ```
-
-**Note:** Replace `192.168.178.50` with your device's actual IP address.
-
-### Upload Methods
-
-#### Method 1: Web Interface (Manual Upload)
-
-1. Navigate to `http://your-device-ip/update` in your browser
-2. Login with your configured credentials (default: `admin` / `ikea-led-wall`)
-3. Select your firmware file (`.pio/build/esp32dev/firmware.bin`)
-4. Click "Update" and wait for completion
-5. Device will automatically reboot with new firmware
-
-#### Method 2: PlatformIO (Automated Upload)
-
-Upload directly from PlatformIO via the command line:
+Install [Visual Studio Code](https://code.visualstudio.com/) with the PlatformIO IDE extension, then:
 
 ```bash
-pio run -e esp32dev -t upload
+git clone https://github.com/vasvaska/ikea-led-obegraensad.git
+cd ikea-led-obegraensad
+code .
 ```
 
-Or use the PlatformIO Upload button in VS Code (bottom toolbar).
+PlatformIO downloads the libraries by itself.
 
-**Requirements:**
+### 2. Add your private settings (optional)
 
-- Python packages: `requests_toolbelt` and `tqdm`
-- Install if needed: `pip install requests_toolbelt tqdm`
+The code builds without any private settings. You then get the lamp without WL Clock and without the
+Adafruit IO connection that Alexa uses.
 
-### Visual Feedback
-
-During OTA updates, the LED matrix provides visual feedback:
-
-- **"U" letter displayed**: Update has started
-- **Serial output**: Progress updates every second
-- **"R" letter displayed**: Update completed (device will reboot)
-
-Monitor the serial output for detailed progress:
-
-```
-OTA update started!
-OTA Progress Current: 262144 bytes, Final: 1440655 bytes
-OTA Progress Current: 524288 bytes, Final: 1440655 bytes
-...
-OTA update finished successfully!
-```
-
-**Troubleshooting:**
-
-- Ensure device is connected to the same network
-- Verify IP address in `platformio.ini` matches device IP
-- Check credentials match in both `include/vassecrets.h` and `platformio.ini`
-- For upload failures, try the web interface method first
-
----
-
-## HTTP API Reference
-
-Base URL: `http://your-server/api`
-
-### Device Information
-
-**Get device info, current state, and available plugins**
-
-```http
-GET /api/info
-```
-
-**Example:**
+For those, or to choose your own hostname and update password, copy the example file and fill it in:
 
 ```bash
-curl http://your-server/api/info
+cp include/vassecrets.example.h include/vassecrets.h
 ```
 
-**Response:**
+| Setting                                                               | Used for                                              |
+| --------------------------------------------------------------------- | ----------------------------------------------------- |
+| `WIFI_HOSTNAME`                                                       | The lamp's name, so `ikea-led` becomes `http://ikea-led.local` |
+| `OTA_USERNAME`, `OTA_PASSWORD`                                        | Login for [updates over WiFi](#updating-over-wifi)    |
+| `MQTT_server`, `MQTT_port`, `MQTT_username`, `MQTT_key`, `MQTT_topic` | [Adafruit IO](#alexa-and-adafruit-io) connection      |
+| `adafruit_ca`                                                         | Root certificate for Adafruit IO, in PEM format       |
+| `WIENER_LINIEN_URL`                                                   | Wiener Linien monitor request for your stop           |
+| `wiener_linien_ca`                                                    | Root certificate for Wiener Linien, in PEM format     |
 
-```json
-{
-  "rows": 16,
-  "cols": 16,
-  "status": "active",
-  "plugin": 3,
-  "rotation": 90,
-  "brightness": 255,
-  "scheduleActive": true,
-  "schedule": [
-    { "pluginId": 2, "duration": 60 },
-    { "pluginId": 4, "duration": 120 }
-  ],
-  "plugins": [
-    { "id": 1, "name": "Plugin One" },
-    { "id": 2, "name": "Plugin Two" }
-  ]
-}
+`vassecrets.h` is ignored by Git, so your values stay on your computer. Do not put them in any other file.
+
+Defaults for the weather location, time zone, time server and pins are in `include/constants.h`. The first
+three can be changed later in the web interface.
+
+### 3. Build and upload over USB
+
+The `esp32s3` and `esp32dev` environments are set up to upload over WiFi, which cannot work on a new board.
+For the first upload, put a `;` in front of these lines of your environment in `platformio.ini`:
+
+```ini
+; extra_scripts = upload.py
+; upload_protocol = custom
+; custom_upload_url = http://magiclamp.local
+; custom_username = admin
+; custom_password = admin
 ```
 
----
-
-### Plugin Control
-
-**Set active plugin by ID**
-
-```http
-PATCH /api/plugin?id={plugin_id}
-```
-
-**Example:**
+Connect the board over USB and upload:
 
 ```bash
-curl -X PATCH "http://your-server/api/plugin?id=7"
+pio run -e esp32s3 -t upload
 ```
 
-**Response:**
+Or use the Build and Upload buttons in VS Code. Remove the `;` again afterwards.
 
-```json
-{
-  "status": "success",
-  "message": "Plugin set successfully"
-}
+| Environment                                | Board                                        |
+| ------------------------------------------ | -------------------------------------------- |
+| `esp32s3` (default)                        | XIAO ESP32-S3, with Audio Wave               |
+| `esp32s3-ci`                               | The same, but ignores `vassecrets.h`         |
+| `esp32dev`, `ESP32-wemos`                  | ESP32                                        |
+| `esp32c3`                                  | ESP32-C3                                     |
+| `nodemcuv2`, `d1_mini`, `d1_mini_pro-ota`  | ESP8266                                      |
+
+### 4. Connect it to WiFi
+
+1. On first start the lamp opens its own WiFi network called `IKEA`.
+2. Connect to it with your phone or laptop.
+3. Choose your home network on the page that opens and enter its password.
+4. The lamp restarts and joins your network.
+
+Now open `http://ikea-led.local`, or the hostname you chose. If that does not load, use the IP address from
+your router or from the serial monitor (115200 baud).
+
+To move the lamp to another network, hold the button for five seconds while plugging it in. This clears the
+saved WiFi and brings the `IKEA` network back.
+
+## Using the lamp
+
+### Button
+
+| Press                                  | What happens                                            |
+| -------------------------------------- | ------------------------------------------------------- |
+| Short press                            | Next mode. Also stops a running schedule                |
+| Hold for one second                    | Back to your default mode                               |
+| Any press while the display is off     | Turns the display on                                    |
+| Hold for five seconds while powering on | Clears the saved WiFi                                  |
+
+### Web interface
+
+- **Display** has the live preview, the on/off button, mode, rotation, maximum brightness and Night Mode.
+  **Set as default** picks the mode the lamp starts with. Audio Wave's settings appear here while it runs.
+- **Scheduler** builds a playlist of modes, each with its own duration in seconds.
+- **Settings** has the weather location, time zone, time server, whether the schedule starts by itself, the
+  Home Assistant connection, and details such as WiFi signal and uptime.
+- **Firmware Update** opens the [update page](#updating-over-wifi).
+
+**Night Mode** sets a second brightness between two times of day, and may run past midnight. It waits until
+the lamp has fetched the time from the internet.
+
+## Updating over WiFi
+
+Updates use [ElegantOTA](https://github.com/ayushsharma82/ElegantOTA).
+
+> **Change the login.** `platformio.ini` in this repository contains `admin` / `admin`, and a build without
+> `vassecrets.h` uses `admin` / `ikea-led-wall`. Both are public, and anyone on your network could install
+> their own firmware with them.
+
+Set your login in `include/vassecrets.h`:
+
+```cpp
+#define OTA_USERNAME "admin"
+#define OTA_PASSWORD "your-password"
 ```
 
-**Error Response:**
+**From the browser:** open `http://<your-lamp>/update`, log in, and choose
+`.pio/build/esp32s3/firmware.bin`.
 
-```json
-{
-  "error": true,
-  "errormessage": "Could not set plugin to id 7"
-}
+**From PlatformIO:** give `platformio.ini` your lamp's address and the same login. The file is tracked by
+Git, so read the password from an environment variable instead of writing it there:
+
+```ini
+custom_upload_url = http://ikea-led.local
+custom_username = admin
+custom_password = ${sysenv.LAMP_OTA_PASSWORD}
 ```
 
----
+Then run `pio run -e esp32s3 -t upload`.
 
-### Display Control
+The lamp shows a **U** when the update starts and an **R** when it ends, and then restarts. Your settings are
+kept.
 
-#### Set Brightness
+## Alexa and Adafruit IO
 
-```http
-PATCH /api/brightness?value={0-255}
-```
+With `vassecrets.h` filled in, an ESP32 lamp connects to an MQTT broker over TLS and listens on
+`MQTT_topic`. It is meant for [Adafruit IO](https://io.adafruit.com), which the Alexa skill sends its
+commands to.
 
-**Example:**
+| Message                             | What it does                      |
+| ----------------------------------- | --------------------------------- |
+| `mode:14`                           | Switches to that [mode](#display-modes) |
+| `brightness:40`                     | Sets the brightness, in percent   |
+| `14`                                | Older form of `mode:14`           |
+
+The skill understands German and English, for example *"Alexa, ask Light Matrix to show meteor shower"* or
+*"Alexa, sage Licht Matrix, Helligkeit auf vierzig Prozent"*. The models, the Lambda function and the setup
+steps are in [`alexa/README.md`](alexa/README.md).
+
+## Home Assistant
+
+### MQTT discovery
+
+This connection is separate from Adafruit IO and is off by default.
+
+1. Set up an MQTT broker in Home Assistant, for example the Mosquitto add-on.
+2. In the lamp's web interface, open **Settings → MQTT / Home Assistant**, switch it on and enter the broker.
+3. Save. The lamp appears in Home Assistant by itself.
+
+You get a dimmable light, a mode picker, a next button, switches for the schedule and Night Mode, rotation, a
+text field for messages, and sensors for the WiFi signal and IP address. The connection is not encrypted, so
+use a broker on your own network.
+
+<details>
+<summary><b>MQTT topics, for use without Home Assistant</b></summary>
+
+The base topic is `obegraensad/<last six digits of the MAC address>`, unless you set your own.
+
+| Topic                   | Payload                                                           |
+| ----------------------- | ----------------------------------------------------------------- |
+| `<base>/status`         | `online` or `offline`, sent by the lamp                           |
+| `<base>/state`          | Current state as JSON, sent by the lamp                           |
+| `<base>/light/set`      | `ON`, `OFF`, or `{"state": "ON", "brightness": 120}`              |
+| `<base>/plugin/set`     | Mode name or ID. Ambiance is not available here                   |
+| `<base>/next/set`       | Anything                                                          |
+| `<base>/schedule/set`   | `ON` or `OFF`                                                     |
+| `<base>/night/set`      | `ON` or `OFF`                                                     |
+| `<base>/rotation/set`   | `0`, `90`, `180` or `270`                                         |
+| `<base>/message/set`    | Text, or JSON with the fields of the [message API](#messages)     |
+| `<base>/message/remove` | Message ID                                                        |
+
+</details>
+
+### Other ways
+
+- The [custom integration by HennieLP](https://github.com/HennieLP/ikea-led-obegraensad-Home-Assistant-Integration)
+  was written for the original project and installs through HACS. It has not been tested with this version.
+- `rest_command` works with the [HTTP API](#http-api):
+
+  ```yaml
+  rest_command:
+    lamp_brightness:
+      url: "http://ikea-led.local/api/brightness?value={{ value }}"
+      method: PATCH
+  ```
+
+## HTTP API
+
+The base URL is `http://<your-lamp>`. There is no login, so keep the lamp on a network you trust.
+
+| Method and path                   | Parameters                                    | What it does                         |
+| --------------------------------- | --------------------------------------------- | ------------------------------------ |
+| `GET /api/info`                   |                                               | State, modes, schedule, device details |
+| `GET /api/data`                   |                                               | Current picture: 256 raw bytes, one per pixel, before dimming |
+| `PATCH /api/plugin`               | `id`                                          | Switches mode, including 14 for Ambiance |
+| `PATCH /api/brightness`           | `value` (0 to 255)                            | Sets and saves the brightness        |
+| `PATCH /api/power`                | `state` (`on`, `off`, `toggle`)               | Turns the display on or off          |
+| `PUT /api/brightness-schedule`    | JSON body                                     | Sets Night Mode                      |
+| `GET /api/message`                | see [Messages](#messages)                     | Scrolls a message                    |
+| `GET /api/removemessage`          | `id`                                          | Removes a message                    |
+| `POST /api/schedule`              | `schedule` (JSON list)                        | Saves and starts a schedule          |
+| `GET /api/schedule/start`         |                                               | Starts the saved schedule            |
+| `GET /api/schedule/stop`          |                                               | Stops it                             |
+| `GET /api/schedule/clear`         |                                               | Deletes it                           |
+| `GET /api/config`                 |                                               | Reads the settings                   |
+| `POST /api/config`                | JSON body                                     | Changes the settings you include     |
+| `POST /api/config/reset`          |                                               | Puts the settings back to default    |
+| `GET /api/storage/clear`          |                                               | Deletes the saved display settings, such as brightness, default mode and schedule |
+
+### Examples
 
 ```bash
-curl -X PATCH "http://your-server/api/brightness?value=100"
+# Start Audio Wave
+curl -X PATCH "http://ikea-led.local/api/plugin?id=12"
+
+# Night Mode at brightness 20, from 22:00 to 07:00
+curl -X PUT "http://ikea-led.local/api/brightness-schedule" \
+  -H "Content-Type: application/json" \
+  -d '{"enabled": true, "startTime": "22:00", "endTime": "07:00", "brightness": 20}'
+
+# Stars for one minute, then Bubbles for two
+curl -X POST "http://ikea-led.local/api/schedule" \
+  -d 'schedule=[{"pluginId":1,"duration":60},{"pluginId":10,"duration":120}]'
+
+# Change the weather location
+curl -X POST "http://ikea-led.local/api/config" \
+  -H "Content-Type: application/json" \
+  -d '{"weatherLocation": "Vienna"}'
 ```
 
-**Response:**
+Most calls answer with `{"status": "success", "message": "..."}`. Errors look like
+`{"error": true, "message": "..."}`.
 
-```json
-{
-  "status": "success",
-  "message": "Brightness set successfully"
-}
-```
-
-#### Get Display Data
-
-Retrieve current display data as a byte-array. Each byte represents pixel brightness (0-255). Global brightness is applied after these values.
-
-```http
-GET /api/data
-```
-
-**Example:**
+### Messages
 
 ```bash
-curl http://your-server/api/data
+curl "http://ikea-led.local/api/message?text=Hello&id=1&repeat=3"
 ```
 
-**Response:**
+| Parameter      | Default | Meaning                                                            |
+| -------------- | :-----: | ------------------------------------------------------------------ |
+| `text`         |         | Text to scroll                                                     |
+| `graph`        |         | Comma-separated numbers, drawn as a scrolling graph                |
+| `miny`, `maxy` | 0, 15   | Range of the graph                                                 |
+| `repeat`       |    0    | How often to show it again, once a minute. `-1` repeats until removed |
+| `id`           |    0    | Needed to remove it later. A new message replaces one with the same ID |
+| `delay`        |   50    | Milliseconds per scroll step                                       |
 
-```json
-[255, 255, 255, 0, 128, 255, 255, 0, ...]
+Messages need the lamp to know the time, so they do not appear while it is offline.
+
+## WebSocket
+
+The web interface talks to the lamp over `ws://<your-lamp>/ws`, and you can too. Every message is JSON with an
+`event`:
+
+| `event`               | Other fields                                                              |
+| --------------------- | ------------------------------------------------------------------------- |
+| `info`                | None. Asks for the full state                                             |
+| `plugin`              | `plugin` (mode ID)                                                        |
+| `persist-plugin`      | None. Makes the current mode the default                                  |
+| `brightness`          | `brightness` (0 to 255)                                                   |
+| `power`               | `power` (`true` or `false`)                                               |
+| `rotate`              | `direction` (`left` or `right`)                                           |
+| `brightness-schedule` | The same fields as the Night Mode example above                           |
+| `live-preview`        | `enabled`. Turns the live picture on or off for this connection           |
+| `audiowave`           | Any of `style`, `autoAdjust`, `gain`, `noiseFloor`, `contrast`, `gradient`. Only while Audio Wave is running |
+
+The lamp answers with `info` messages, and sends the live picture as 256 raw bytes, at most ten times a
+second and only when it changes.
+
+## Plugins that are not switched on
+
+The original project's other plugins are still in the source code but are not part of this firmware. They
+include Draw, Animation, Game of Life, Breakout, Snake, Clock, Big Clock, Pong Clock, Rain, ArtNet and DDP.
+
+To add one, include its header in `src/main.cpp` and register it **after** the existing plugins:
+
+```cpp
+#include "plugins/SnakePlugin.h"
+
+pluginManager.addPlugin(new SnakePlugin());
 ```
 
----
+Keep the existing order, because schedules, the default mode, Alexa and Ambiance all use the IDs. A 14th
+plugin would also take ID 14, so change `AMBIANCE_MODE_ID` in `include/scheduler.h` and the Alexa models if
+you add one.
 
-### Message Display
-
-#### Display a Message
-
-Display scrolling text and/or graphs on the LED matrix.
-
-```http
-GET /api/message
-```
-
-**Parameters:**
-
-- `text` (optional): Text message to display
-- `graph` (optional): Comma-separated integers (0-15) representing a graph
-- `miny` (optional): Graph lower bound (default: 0)
-- `maxy` (optional): Graph upper bound (default: 15)
-- `repeat` (optional): Repetition count (default: 1, use `-1` for infinite)
-- `id` (optional): Unique identifier for the message
-- `delay` (optional): Scroll delay in ms (default: 50)
-
-**Example:**
-
-```bash
-curl "http://your-server/api/message?text=Hello&graph=8,5,2,1,0,0,1,4,7,10,13,14,15,15,14,11&repeat=3&id=1&delay=60"
-```
-
-**Response:**
-
-```json
-{
-  "status": "success",
-  "message": "Message received"
-}
-```
-
-#### Remove a Message
-
-```http
-GET /api/removemessage?id={message_id}
-```
-
-**Example:**
-
-```bash
-curl "http://your-server/api/removemessage?id=1"
-```
-
----
-
-### Plugin Scheduler
-
-Automatically switch between plugins on a schedule.
-
-#### Set Schedule
-
-```http
-POST /api/schedule
-```
-
-**Example:**
-
-```bash
-curl -X POST http://your-server/api/schedule -d 'schedule=[{"pluginId":10,"duration":2},{"pluginId":8,"duration":5}]'
-```
-
-#### Start Schedule
-
-```http
-GET /api/schedule/start
-```
-
-#### Stop Schedule
-
-```http
-GET /api/schedule/stop
-```
-
-#### Clear Schedule
-
-```http
-GET /api/schedule/clear
-```
-
----
-
-### Storage Management
-
-#### Clear Storage
-
-```http
-GET /api/clearstorage
-```
-
-**Example:**
-
-```bash
-curl http://your-server/api/clearstorage
-```
-
----
-
-## DDP (Display Data Protocol)
-
-DDP enables real-time LED matrix control via UDP packets. External applications can send pixel data directly over the network.
-
-### Python project setup with Poetry
-
-Please [install Poetry](https://python-poetry.org/docs/#installation) for an easy way to setup the Python environment.
-
-To install all required dependencies and create a virtual environment run:
-
-```bash
-poetry install
-```
-
-VS Code should detect the venv automatically and prompt you to activate it. Once that's done you can use the `python` command as usual. Alternatively use the `poetry run` command to make sure the python from the virtual environment is executed, e.g.:
-
-```bash
-poetry run python ddp.py clear
-```
-
-### Quick Start
-
-1. **Enable DDP Plugin**
-
-   ```bash
-   curl -X PATCH "http://your-server/api/plugin?id=17"
-   ```
-
-2. **Send Pixels**
-
-   ```bash
-   python3 ddp.py --ip 192.168.178.50 --fill 128
-   ```
-
-### Using ddp.py
-
-The included Python script (`ddp.py`) simplifies DDP packet creation. It offers a rudimentary command line interface to control display content.
-
-**Clear all pixels:**
-
-```bash
-python3 ddp.py clear --ip 192.168.178.50
-```
-
-**Fill display with brightness value:**
+The web interface shows the Animation Creator when the Animation plugin is registered. With DDP registered,
+the included `ddp.py` can draw on the lamp over the network:
 
 ```bash
 python3 ddp.py fill 128 --ip 192.168.178.50
-```
-
-**Set individual pixels (X, Y, brightness):**
-
-```bash
 python3 ddp.py pixels --ip 192.168.178.50 -p 0 0 255 -p 15 15 128
+python3 ddp.py clear --ip 192.168.178.50
 ```
 
-**Subcommands:**
-
-- `clear`: Clear all pixels
-- `fill BRIGHTNESS`: Fill with brightness (0-255)
-- `pixels -p X Y BRIGHTNESS`: Set pixel (-p can be used multiple times)
-
-**Options (for all subcommands):**
-
-- `--ip`: Display IP address (default: 192.168.178.50)
-- `--port`: UDP port (default: 4048)
-- `-v, --verbose`: Write more information to output
-- `-d, --debug`: Write even more information to output
-
-**Legacy options (still available for compatibility):**
-
-- `--clear`: Clear all pixels
-- `--fill BRIGHTNESS`: Fill with brightness (0-255)
-- `--pixel X Y BRIGHTNESS`: Set pixel (can be used multiple times)
-
-**Coordinates:**
-
-- Matrix: 16×16 pixels
-- X: 0-15 (left to right)
-- Y: 0-15 (top to bottom)
-- Brightness: 0-255
-
-### Protocol Specification
-
-**Packet Structure:**
-
-```text
-[Header: 10 bytes][RGB Data: 768 bytes for 16×16]
-```
-
-**Header (10 bytes):**
-
-- Byte 0: `0x41` (Version 1)
-- Byte 1: `0x00` (Flags)
-- Bytes 2-9: `0x00` (Reserved)
-
-**RGB Data:**
-
-- 3 bytes per pixel (R, G, B)
-- Total: 16 × 16 × 3 = 768 bytes
-- Order: Row-major (left to right, top to bottom)
-- Brightness calculated as: `(R + G + B) / 3`
-
-**Single Pixel Mode:**
-Send only 3 RGB bytes (total: 13 bytes) to apply the same color to all pixels.
-
-**Example (Python):**
-
-```python
-import socket
-
-# Create DDP packet
-header = bytearray([0x41, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00])
-pixels = bytearray([128, 128, 128] * 256)  # Fill with mid-brightness
-packet = header + pixels
-
-# Send packet
-sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-sock.sendto(packet, ("192.168.178.50", 4048))
-sock.close()
-```
-
----
-
-## Home Assistant Integration
-
-### HACS Integration (Recommended)
-
-Use [this Home Assistant Integration](https://github.com/HennieLP/ikea-led-obegraensad-Home-Assistant-Integration) for easy setup with seamless integration and instant updates via websockets.
-
-### HTTP API Integration
-
-Example automation to adjust brightness based on sun position:
-
-**configuration.yaml:**
-
-```yaml
-rest_command:
-  obegraensad_brightness_high:
-    url: 'http://your-server/api/brightness/'
-    method: PATCH
-    content_type: 'application/x-www-form-urlencoded'
-    payload: 'value=100'
-  obegraensad_brightness_low:
-    url: 'http://your-server/api/brightness/'
-    method: PATCH
-    content_type: 'application/x-www-form-urlencoded'
-    payload: 'value=1'
-```
-
-**Automation (Settings → Automations → Edit in YAML):**
-
-```yaml
-alias: Obegraensad low brightness
-description: ''
-triggers:
-  - trigger: sun
-    event: sunset
-    offset: 0
-conditions: []
-actions:
-  - action: rest_command.obegraensad_brightness_low
-    data: {}
-mode: single
-```
-
-Create a second automation or condition to call `rest_command.obegraensad_brightness_high` at sunrise.
-
----
+The [original README](https://github.com/ph1p/ikea-led-obegraensad#readme) describes these plugins and the
+DDP packet format.
 
 ## Development
 
-### Arduino/C++ Development
+| Folder or file   | Contents                                                          |
+| ---------------- | ----------------------------------------------------------------- |
+| `src/`, `include/` | Firmware. Each display mode is in `plugins/`                    |
+| `frontend/`      | Web interface, written with SolidJS and Tailwind CSS              |
+| `alexa/`         | Alexa interaction models and Lambda function                      |
+| `tests/`         | Tests for the audio code that run on your computer                |
+| `platformio.ini` | Boards and build options                                          |
 
-**Structure:**
+### Writing a plugin
 
-- `src/` - Arduino code
-- `platformio.ini` - Build configuration
-  - See [OTA Updates](#ota-updates) section for wireless firmware upload configuration
-
-### Frontend Development
-
-**Structure:**
-
-- `frontend/` - Web UI code built with solidjs
-- `frontend/src/` - Source files
-- `frontend/dist/` - Built files (generated)
-
-**Prerequisites:**
-
-This project uses [pnpm](https://pnpm.io/) as the package manager. pnpm is an alternative to npm.
-
-**Install pnpm:**
-
-```bash
-# Using npm
-npm install -g pnpm
-
-# Using Homebrew (macOS)
-brew install pnpm
-
-# Using Corepack (Node.js 16.13+)
-corepack enable
-corepack prepare pnpm@latest --activate
-```
-
-**Setup:**
-
-```bash
-cd frontend
-pnpm install
-```
-
-**Configuration:**
-
-Create a `.env` file in the `frontend/` directory and set your device IP:
-
-```bash
-VITE_DEVICE_IP=192.168.178.50
-```
-
-This allows the development server to proxy API requests to your device during development.
-
-**Commands:**
-
-- `pnpm dev` - Start development server with hot reload (usually at `http://localhost:5173`)
-- `pnpm build` - Build optimized production bundle and generate `webgui.cpp` for ESP32
-- `pnpm preview` - Preview production build locally
-- `pnpm lint` - Run linter to check code quality
-- `pnpm format` - Format code with Prettier
-
-**Development Workflow:**
-
-1. Start the development server: `pnpm dev`
-2. Make changes to files in `frontend/src/`
-3. Changes will hot-reload in your browser
-4. Test your changes against a running device
-5. When ready, run `pnpm build` to generate the embedded web UI
-6. The build process creates `src/webgui.cpp` which is compiled into the firmware
-
-**Docker Build:**
-
-If you prefer using Docker instead of installing Node.js and pnpm locally:
-
-```bash
-docker compose run node
-```
-
-### Code Quality
-
-**Pre-commit Hooks:**
-
-```bash
-# Install pre-commit
-pip install pre-commit
-
-# Activate hooks
-pre-commit install
-```
-
----
-
-### Plugin Development
-
-#### **1. Create Plugin Files**
-
-**plugins/MyPlugin.h:**
+A plugin draws on `Screen`, a 16×16 grid with brightness from 0 to 255. Create
+`include/plugins/MyPlugin.h`:
 
 ```cpp
 #pragma once
 
 #include "PluginManager.h"
 
-class MyPlugin : public Plugin {
+class MyPlugin : public Plugin
+{
 public:
-    MyPlugin();
-    ~MyPlugin() override;
+  void setup() override;               // when the mode starts
+  void loop() override;                // again and again while it runs
+  const char *getName() const override; // name in the web interface
 
-    void setup() override;
-    void loop() override;
-    const char* getName() const override;
-
-    void teardown() override; // optional
-    void websocketHook(JsonDocument &request) override; // optional
+  void teardown() override;                           // optional, when it stops
+  void websocketHook(JsonDocument &request) override; // optional, for its own settings
 };
 ```
 
-**plugins/MyPlugin.cpp:**
+And `src/plugins/MyPlugin.cpp`:
 
 ```cpp
 #include "plugins/MyPlugin.h"
 
-MyPlugin::MyPlugin() {
-    // Constructor logic, if needed
+void MyPlugin::setup()
+{
+  Screen.clear();
 }
 
-void MyPlugin::setup() {
-    // Setup logic for your plugin
+void MyPlugin::loop()
+{
+  Screen.setPixel(7, 7, 1, 255); // x, y, on, brightness
 }
 
-void MyPlugin::loop() {
-    // Loop logic for your plugin
+const char *MyPlugin::getName() const
+{
+  return "My Plugin";
 }
 
-const char* MyPlugin::getName() const {
-    return "MyPlugin"; // name in GUI
+void MyPlugin::teardown()
+{
 }
 
-void MyPlugin::teardown() {
-    // code if plugin gets deactivated
-}
-
-void MyPlugin::websocketHook(JsonDocument &request) {
-    // handle websocket requests
+void MyPlugin::websocketHook(JsonDocument &request)
+{
 }
 ```
 
-#### **2. Register Plugin in main.cpp**
+Then register it as described [above](#plugins-that-are-not-switched-on).
 
-```cpp
-#include "plugins/MyPlugin.h"
+### Web interface
 
-pluginManager.addPlugin(new MyPlugin());
+You need Node.js and [pnpm](https://pnpm.io/).
+
+```bash
+cd frontend
+cp .env.example .env   # then set your lamp's address in it
+pnpm install
+pnpm dev               # http://localhost:3000, reloads as you edit
+pnpm build             # writes the finished page to src/webgui.cpp
 ```
 
----
+`src/webgui.cpp` is generated and committed, and the automatic checks fail if it is out of date. Run
+`pnpm build` before you commit, and never edit that file by hand. `docker compose run node` does the same
+build without installing Node.js.
+
+`pnpm lint` and `pnpm format` run from the main folder, after `pnpm install` there.
+
+### Tests
+
+The audio code can be tested without a lamp, using any C++17 compiler:
+
+```bash
+g++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/audio_auto_level_test.cpp -o audio_auto_level_test
+./audio_auto_level_test
+
+g++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/audio_wave_styles_test.cpp -o audio_wave_styles_test
+./audio_wave_styles_test
+```
+
+GitHub also builds the web interface and the firmware for every pull request, with the default settings.
+
+### Updates from the original project
+
+Fixes and core features are merged from the original project from time to time. Its new plugins are left out
+on purpose, to keep the selection small.
 
 ## Troubleshooting
 
-### Flickering Panel
+**The panel flickers**
 
-- Verify all soldering points, especially VCC
-- Ensure adequate power supply to the board
-- Check for loose connections
-- Try to connect the power supply directly to the microcontroller board
+- Check every solder joint, VCC first, and look for loose wires.
+- Use a power supply that is strong enough, and try connecting it directly to the microcontroller board.
 
-### Microcontroller is stuck in boot loop / flickering panel / black panel
+**The board keeps restarting, or the panel stays black**
 
-- Break the 5V connection between the matrix display and the microcontroller board (cut cable between controller and VCC and insulate ends with tape)
-- Use separate USB power cables for the microcontroller and the matrix display (e.g. by using a power supply with 2x5V output of 10W each)
-- Reason: When voltage drops too low on the microcontroller board output pins might not reach 3.3V, since the matrix display is actually expecting a 0V-5V signal the resulting output voltage of the microcontroller might be lower than the threshold of the matrix display resulting in flickering / completely black matrix displays. Additionally must power supplies only deliver 10W per port which is not always sufficient to power microcontroller and matrix displays (especially at brightness 100% and more than half the pixels being lit)
-- Has the additional advantage that you can upload firmware without dissassembly of the backpanel if you cannot use OTA updates
+The voltage may drop too low when many LEDs are lit. Power the board and the panel separately: cut the 5V
+wire between them, insulate both ends, and use two USB outputs of 10 W each. Keep GND connected. You can then
+also upload over USB without opening the lamp.
+
+**`http://<hostname>.local` does not open**
+
+Use the IP address instead. Some routers and guest networks block `.local` names, and ESP8266 boards do not
+support them.
+
+**Uploading over WiFi fails**
+
+The login in `platformio.ini` has to match the one the lamp was built with. If in doubt, upload the file at
+`http://<your-lamp>/update`.
+
+**Audio Wave stays dark**
+
+Check that the microphone's L/R pin is connected to GND, then play music louder or closer to the lamp. If it
+only stays dark with quiet music, lower the limits described under
+[automatic adjustment](#settings).
+
+**The time, Night Mode or messages do not work**
+
+All three need the time from the internet. Check the time server and time zone under Settings.
+
+## Credits
+
+- [Philip Stapelfeldt (ph1p)](https://github.com/ph1p) and the contributors to
+  [ikea-led-obegraensad](https://github.com/ph1p/ikea-led-obegraensad) created the original project: the
+  hardware mod, the firmware, the web interface and many of the animations. The photos of the lamp's inside
+  come from there too.
+- [vasvaska](https://github.com/vasvaska) made this version: Audio Wave, WL Clock, Constellations, Ambiance,
+  hardware dimming, the Alexa skill and the `.local` address.
+
+Suggestions and pull requests are welcome. See [CONTRIBUTION.md](CONTRIBUTION.md).
+
+Released under the [MIT License](LICENSE).
