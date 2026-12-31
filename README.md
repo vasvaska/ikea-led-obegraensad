@@ -368,11 +368,19 @@ commands to.
 | Message                             | What it does                      |
 | ----------------------------------- | --------------------------------- |
 | `mode:14`                           | Switches to that [mode](#display-modes) |
+| `mode:next`, `mode:previous`        | Goes one mode forward or back     |
 | `brightness:40`                     | Sets the brightness, in percent   |
+| `brightness-step:20`, `brightness-step:-20` | Brighter or dimmer by that many percentage points |
+| `power:on`, `power:off`             | Switches the display on or off    |
+| `style:1`                           | Shows Audio Wave as Wave (0), Ripples (1) or Centre out (2) |
+| `message:Hello`                     | Scrolls a text once, up to 120 bytes |
 | `14`                                | Older form of `mode:14`           |
 
-The skill understands German and English, for example *"Alexa, ask Light Matrix to show meteor shower"* or
-*"Alexa, sage Licht Matrix, Helligkeit auf vierzig Prozent"*. The models, the Lambda function and the setup
+A command that should be visible also switches the display on. While Night Mode is active, a brightness
+command applies until Night Mode ends and leaves the daytime brightness alone.
+
+The skill understands German and English, for example *"Alexa, ask Light Matrix to show meteor shower"*,
+*"Alexa, sage Licht Matrix, mach es heller"* or *"Alexa, sage Licht Matrix, Musik mit Ripples"*. The models, the Lambda function and the setup
 steps are in [`alexa/README.md`](alexa/README.md).
 
 ## Home Assistant
@@ -542,7 +550,7 @@ DDP packet format.
 | `src/`, `include/` | Firmware. Each display mode is in `plugins/`                    |
 | `frontend/`      | Web interface, written with SolidJS and Tailwind CSS              |
 | `alexa/`         | Alexa interaction models and Lambda function                      |
-| `tests/`         | Tests for the audio code that run on your computer                |
+| `tests/`         | Tests for the audio and Alexa code that run on your computer      |
 | `platformio.ini` | Boards and build options                                          |
 
 ### Writing a plugin
@@ -626,6 +634,9 @@ g++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/audio_auto_level_test.cpp -
 
 g++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/audio_wave_styles_test.cpp -o audio_wave_styles_test
 ./audio_wave_styles_test
+g++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/lamp_command_test.cpp -o lamp_command_test
+./lamp_command_test
+python3 -m unittest discover tests
 ```
 
 GitHub also builds the web interface and the firmware for every pull request, with the default settings.

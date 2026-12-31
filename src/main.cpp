@@ -51,7 +51,9 @@
 #include "screen.h"
 #include "websocket.h"
 #if ENABLE_ADAFRUIT_MQTT
+#include "LampCommand.h"
 #include <PubSubClient.h>
+#include <deque>
 #endif
 
 #if ENABLE_ADAFRUIT_MQTT
@@ -61,7 +63,7 @@ PubSubClient mqttClient(wifiClientIO);
 char mqttClientId[40] = {0};
 unsigned long lastMqttConnectionAttempt = 0;
 unsigned long mqttReconnectionBackoff = 5000;
-const unsigned long maxMqttReconnectionBackoff = 300000;
+const unsigned long maxMqttReconnectionBackoff = 60000;
 
 const char *ROOT_CA = R"EOF(
 -----BEGIN CERTIFICATE-----
@@ -100,10 +102,12 @@ jjxDah2nGN59PRbxYvnKkKj9
 -----END CERTIFICATE-----
 )EOF";
 
-volatile uint8_t mqtt_value = 0;
-volatile bool mqttPluginChangePending = false;
-volatile uint8_t mqttBrightnessPercent = 0;
-volatile bool mqttBrightnessChangePending = false;
+// Commands that switch or draw something wait here while the screen is busy,
+// e.g. showing a plugin number. Only used from loop().
+std::deque<LampCommand> pendingLampCommands;
+constexpr size_t MAX_PENDING_LAMP_COMMANDS = 8;
+constexpr int ALEXA_MESSAGE_ID = 9000;
+constexpr int MIN_STEPPED_BRIGHTNESS_PERCENT = 5;
 #endif
 
 BfButton btn(BfButton::STANDALONE_DIGITAL, PIN_BUTTON, true, LOW);
@@ -212,105 +216,170 @@ void connectToWiFi()
 }
 
 #if ENABLE_ADAFRUIT_MQTT
+uint8_t brightnessFromPercent(int percent)
+{
+  return static_cast<uint8_t>((percent * MAX_BRIGHTNESS + 50) / 100);
+}
+
+void setLampBrightness(int percent)
+{
+  const uint8_t brightness = brightnessFromPercent(percent);
+  // during the night schedule only the current night changes
+  if (!ScheduledBrightness.overrideActive(brightness))
+  {
+    Screen.setBaseBrightness(brightness, true);
+    ScheduledBrightness.update();
+  }
+}
+
+// a command that should be visible also switches the display on
+void wakeDisplay()
+{
+  if (!Screen.isPowered())
+  {
+    Screen.setPower(true);
+  }
+}
+
+void setAudioStyle(int style)
+{
+  for (Plugin *plugin : pluginManager.getAllPlugins())
+  {
+    if (strcmp(plugin->getName(), "Audio Wave") != 0)
+    {
+      continue;
+    }
+    if (Scheduler.isActive || pluginManager.getActivePlugin() != plugin)
+    {
+      Scheduler.setActiveModeById(plugin->getId());
+    }
+    JsonDocument request;
+    request["event"] = "audiowave";
+    request["style"] = style;
+    pluginManager.dispatchWebsocketHook(request);
+    return;
+  }
+}
+
+// Power and brightness never wait for the screen. Returns false for others.
+bool runImmediateLampCommand(const LampCommand &command)
+{
+  switch (command.type)
+  {
+  case LampCommand::Type::Power:
+    if (command.value == 0)
+    {
+      // a switch that is still waiting would turn the display on again
+      pendingLampCommands.clear();
+      Screen.setPower(false);
+    }
+    else
+    {
+      wakeDisplay();
+      if (Screen.getCurrentBrightness() == 0)
+      {
+        setLampBrightness(50);
+      }
+    }
+    return true;
+
+  case LampCommand::Type::Brightness:
+    setLampBrightness(command.value);
+    if (command.value > 0)
+    {
+      wakeDisplay();
+    }
+    return true;
+
+  case LampCommand::Type::BrightnessStep: {
+    const int current = (Screen.getCurrentBrightness() * 100 + MAX_BRIGHTNESS / 2) / MAX_BRIGHTNESS;
+    // "darker" should not switch the display off, nor brighten a dimmer one
+    const int lowest = min(current, MIN_STEPPED_BRIGHTNESS_PERCENT);
+    setLampBrightness(constrain(current + command.value, lowest, 100));
+    if (command.value > 0)
+    {
+      wakeDisplay();
+    }
+    return true;
+  }
+
+  default:
+    return false;
+  }
+}
+
+void runScreenLampCommand(const LampCommand &command)
+{
+  wakeDisplay();
+  switch (command.type)
+  {
+  case LampCommand::Type::Mode:
+    Scheduler.setActiveModeById(command.value);
+    break;
+  case LampCommand::Type::NextMode:
+    Scheduler.clearSchedule();
+    pluginManager.activateNextPlugin();
+    break;
+  case LampCommand::Type::PreviousMode:
+    Scheduler.clearSchedule();
+    pluginManager.activatePreviousPlugin();
+    break;
+  case LampCommand::Type::AudioStyle:
+    setAudioStyle(command.value);
+    break;
+  case LampCommand::Type::Message:
+    Messages.add(command.text, 0, ALEXA_MESSAGE_ID);
+    break;
+  default:
+    break;
+  }
+}
+
 void mqttCallback(char *topic, byte *payload, unsigned int length)
 {
   (void)topic;
 
-  // Payload is NOT null-terminated
-  char value[32] = {0};
-  memcpy(value, payload, min(length, sizeof(value) - 1));
-
-  const char *number = value;
-  bool isBrightnessCommand = false;
-  if (strncmp(value, "mode:", 5) == 0)
+  const LampCommand command = LampCommand::parse(reinterpret_cast<const char *>(payload), length);
+  const bool unknownMode = command.type == LampCommand::Type::Mode &&
+                           command.value > static_cast<int>(pluginManager.getNumPlugins()) &&
+                           command.value != AMBIANCE_MODE_ID;
+  if (command.type == LampCommand::Type::Invalid || unknownMode)
   {
-    number += 5;
-  }
-  else if (strncmp(value, "brightness:", 11) == 0)
-  {
-    number += 11;
-    isBrightnessCommand = true;
-  }
-
-  char *end = nullptr;
-  const long requestedValue = strtol(number, &end, 10);
-  if (end == number || *end != '\0')
-  {
-    Serial.printf("[MQTT] Ignoring invalid command: %s\n", value);
+    Serial.println("[MQTT] Ignoring invalid command");
     return;
   }
 
-  if (isBrightnessCommand)
+  Serial.printf("[MQTT] Command type %u, value %d\n",
+                static_cast<unsigned>(command.type),
+                command.value);
+  if (runImmediateLampCommand(command))
   {
-    if (requestedValue < 0 || requestedValue > 100)
-    {
-      Serial.printf("[MQTT] Ignoring invalid brightness percentage: %ld\n", requestedValue);
-      return;
-    }
-
-    mqttBrightnessPercent = static_cast<uint8_t>(requestedValue);
-    mqttBrightnessChangePending = true;
-    Serial.printf("[MQTT] Queued brightness: %u%%\n", static_cast<unsigned>(mqttBrightnessPercent));
-    return;
-  }
-
-  const long requestedPlugin = requestedValue;
-  if (requestedPlugin < 1 || (requestedPlugin > static_cast<long>(pluginManager.getNumPlugins()) &&
-                              requestedPlugin != AMBIANCE_MODE_ID))
-  {
-    Serial.printf("[MQTT] Ignoring invalid plugin id: %s\n", value);
-    return;
-  }
-
-  mqtt_value = static_cast<uint8_t>(requestedPlugin);
-  mqttPluginChangePending = true;
-  Serial.printf("[MQTT] Queued plugin id: %u\n", static_cast<unsigned>(mqtt_value));
-}
-
-void processPendingMqttBrightnessChange()
-{
-  if (!mqttBrightnessChangePending)
-  {
-    return;
-  }
-
-  const uint8_t requestedPercent = mqttBrightnessPercent;
-  mqttBrightnessChangePending = false;
-  const uint8_t brightness =
-      static_cast<uint8_t>((static_cast<uint16_t>(requestedPercent) * MAX_BRIGHTNESS + 50U) / 100U);
-  Screen.setBaseBrightness(brightness, true);
-  ScheduledBrightness.update();
-  Serial.printf("[MQTT] Set brightness to %u%% (%u/%u)\n",
-                static_cast<unsigned>(requestedPercent),
-                static_cast<unsigned>(brightness),
-                static_cast<unsigned>(MAX_BRIGHTNESS));
-#ifdef ENABLE_SERVER
-  sendInfo();
-#endif
-}
-
-void processPendingMqttPluginChange()
-{
-  if (!mqttPluginChangePending || currentStatus != NONE)
-  {
-    return;
-  }
-
-  const uint8_t requestedPlugin = mqtt_value;
-  mqttPluginChangePending = false;
-
-  if (Scheduler.setActiveModeById(requestedPlugin))
-  {
-    Serial.printf("[MQTT] Activated plugin id: %u\n", static_cast<unsigned>(requestedPlugin));
 #ifdef ENABLE_SERVER
     sendInfo();
 #endif
+    return;
   }
-  else
+
+  if (pendingLampCommands.size() >= MAX_PENDING_LAMP_COMMANDS)
   {
-    Serial.printf("[MQTT] Could not activate plugin id: %u\n",
-                  static_cast<unsigned>(requestedPlugin));
+    pendingLampCommands.pop_front();
   }
+  pendingLampCommands.push_back(command);
+}
+
+void processPendingLampCommands()
+{
+  if (pendingLampCommands.empty() || currentStatus != NONE)
+  {
+    return;
+  }
+
+  const LampCommand command = pendingLampCommands.front();
+  pendingLampCommands.pop_front();
+  runScreenLampCommand(command);
+#ifdef ENABLE_SERVER
+  sendInfo();
+#endif
 }
 
 void configureMQTT()
@@ -638,8 +707,7 @@ void loop()
 
 #if ENABLE_ADAFRUIT_MQTT
   maintainMQTT();
-  processPendingMqttBrightnessChange();
-  processPendingMqttPluginChange();
+  processPendingLampCommands();
 #endif
 
 #ifdef ENABLE_SERVER
