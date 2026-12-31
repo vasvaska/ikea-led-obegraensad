@@ -32,11 +32,16 @@ interface SidebarProps {
   onPersistPlugin: () => void;
   onGOLDelayChange: (value: number, shouldSend?: boolean) => void;
   onAudioWaveAutoAdjustChange: (enabled: boolean) => void;
+  onAudioWaveStyleChange: (style: number) => void;
   onAudioWaveGainChange: (value: number, shouldSend?: boolean) => void;
   onAudioWaveNoiseFloorChange: (value: number, shouldSend?: boolean) => void;
   onAudioWaveContrastChange: (value: number, shouldSend?: boolean) => void;
   onAudioWaveGradientChange: (value: number, shouldSend?: boolean) => void;
 }
+
+// Indexes match AudioWaveStyle in the firmware
+const AUDIO_WAVE_STYLES = ["Wave", "Ripples", "Centre out", "Spectrum"];
+const AUDIO_WAVE_SPECTRUM = 3;
 
 const toPercent = (value: number) => `${Math.round((value / 255) * 100)}%`;
 
@@ -231,6 +236,21 @@ export const Sidebar: Component<SidebarProps> = (props) => {
 
       <Show when={isPlugin("audiowave") && !store?.isActiveScheduler}>
         <SidebarSection title="Audio Wave">
+          <div class="space-y-2">
+            <label for="audio-wave-style" class="block text-xs text-muted">
+              Style
+            </label>
+            <select
+              id="audio-wave-style"
+              class="input"
+              onChange={(e) => props.onAudioWaveStyleChange(parseInt(e.currentTarget.value, 10))}
+              value={store.audioWaveStyle}
+            >
+              <For each={AUDIO_WAVE_STYLES}>
+                {(name, index) => <option value={index()}>{name}</option>}
+              </For>
+            </select>
+          </div>
           <label class="flex cursor-pointer items-center justify-between gap-3 text-sm">
             <span>Automatic adjustment</span>
             <input
@@ -283,46 +303,48 @@ export const Sidebar: Component<SidebarProps> = (props) => {
               />
             </div>
           </Show>
-          <div class="space-y-2">
-            <div class="flex justify-between text-xs text-muted">
-              <label for="audio-wave-contrast">Beat contrast</label>
-              <span class="tabular-nums text-fg/80">{store.audioWaveContrast.toFixed(2)}</span>
+          <Show when={store.audioWaveStyle !== AUDIO_WAVE_SPECTRUM}>
+            <div class="space-y-2">
+              <div class="flex justify-between text-xs text-muted">
+                <label for="audio-wave-contrast">Beat contrast</label>
+                <span class="tabular-nums text-fg/80">{store.audioWaveContrast.toFixed(2)}</span>
+              </div>
+              <input
+                id="audio-wave-contrast"
+                type="range"
+                min="1"
+                max="300"
+                step="1"
+                value={Math.round(store.audioWaveContrast * 100)}
+                onInput={(e) => props.onAudioWaveContrastChange(Number(e.currentTarget.value) / 100)}
+                onChange={(e) =>
+                  props.onAudioWaveContrastChange(Number(e.currentTarget.value) / 100, true)
+                }
+              />
+              <p class="text-xs text-muted">
+                Higher values darken the gaps between beats. Balanced automatically for maximum
+                brightness.
+              </p>
             </div>
-            <input
-              id="audio-wave-contrast"
-              type="range"
-              min="1"
-              max="300"
-              step="1"
-              value={Math.round(store.audioWaveContrast * 100)}
-              onInput={(e) => props.onAudioWaveContrastChange(Number(e.currentTarget.value) / 100)}
-              onChange={(e) =>
-                props.onAudioWaveContrastChange(Number(e.currentTarget.value) / 100, true)
-              }
-            />
-            <p class="text-xs text-muted">
-              Higher values darken the gaps between beats. Balanced automatically for maximum
-              brightness.
-            </p>
-          </div>
-          <div class="space-y-2">
-            <div class="flex justify-between text-xs text-muted">
-              <label for="audio-wave-gradient">Gradient steepness</label>
-              <span class="tabular-nums text-fg/80">{store.audioWaveGradient.toFixed(2)}</span>
+            <div class="space-y-2">
+              <div class="flex justify-between text-xs text-muted">
+                <label for="audio-wave-gradient">Gradient steepness</label>
+                <span class="tabular-nums text-fg/80">{store.audioWaveGradient.toFixed(2)}</span>
+              </div>
+              <input
+                id="audio-wave-gradient"
+                type="range"
+                min="1"
+                max="300"
+                step="1"
+                value={Math.round(store.audioWaveGradient * 100)}
+                onInput={(e) => props.onAudioWaveGradientChange(Number(e.currentTarget.value) / 100)}
+                onChange={(e) =>
+                  props.onAudioWaveGradientChange(Number(e.currentTarget.value) / 100, true)
+                }
+              />
             </div>
-            <input
-              id="audio-wave-gradient"
-              type="range"
-              min="1"
-              max="300"
-              step="1"
-              value={Math.round(store.audioWaveGradient * 100)}
-              onInput={(e) => props.onAudioWaveGradientChange(Number(e.currentTarget.value) / 100)}
-              onChange={(e) =>
-                props.onAudioWaveGradientChange(Number(e.currentTarget.value) / 100, true)
-              }
-            />
-          </div>
+          </Show>
         </SidebarSection>
       </Show>
     </div>

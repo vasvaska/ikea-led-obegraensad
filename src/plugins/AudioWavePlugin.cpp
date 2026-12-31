@@ -1,5 +1,6 @@
 #include "plugins/AudioWavePlugin.h"
 #include "constants.h"
+#include <new>
 
 #if defined(ENABLE_AUDIO_WAVE) && ENABLE_AUDIO_WAVE
 
@@ -59,6 +60,8 @@ void AudioWavePlugin::setup()
   gradient_ = fmaxf(0.01f, fminf(3.0f, storage.getFloat("gradient", gradient_)));
   contrast_ = fmaxf(0.01f, fminf(3.0f, storage.getFloat("audioContrast", contrast_)));
   autoAdjust_ = storage.getBool("audioAuto", true);
+  const uint8_t style = storage.getUChar("audioStyle", 0);
+  style_ = style < (uint8_t)AudioWaveStyle::Count ? (AudioWaveStyle)style : AudioWaveStyle::Wave;
   storage.end();
 #endif
   setupI2S_();
@@ -102,6 +105,8 @@ void AudioWavePlugin::loop()
   // analyse the freshest available audio. Keep a full RMS window even when a
   // non-blocking read returns only part of a block (important for bass energy).
   int samplesRead = (int)(bytesRead / sizeof(int32_t));
+  if (styles_)
+    styles_->feed(i2sBuf_, samplesRead);
   int32_t latest[AUDIO_WAVE_BUF_SIZE];
   for (int attempt = 0; attempt < 4; ++attempt)
   {
@@ -110,6 +115,9 @@ void AudioWavePlugin::loop()
     const int newSamples = (int)(latestBytes / sizeof(int32_t));
     if (newSamples == 0)
       break;
+    // The styles filter across blocks, so they also need the discarded ones
+    if (styles_)
+      styles_->feed(latest, newSamples);
     const int keep = std::min(samplesRead, AUDIO_WAVE_BUF_SIZE - newSamples);
     memmove(i2sBuf_, i2sBuf_ + samplesRead - keep, keep * sizeof(int32_t));
     memcpy(i2sBuf_ + keep, latest, newSamples * sizeof(int32_t));
@@ -160,13 +168,18 @@ void AudioWavePlugin::loop()
     normalised = 1.0f;
 
   amplitude_ = autoAdjust_ ? automaticAmplitude : normalised;
+  if (styles_)
+    styles_->update(amplitude_, autoLevel_.reference(), dt);
 
   // Scroll at a stable 30 fps, independent of audio read/task timing.
   if (millis() - lastFrameMillis_ >= 33)
   {
+    const float frameSeconds = fminf(0.1f, (millis() - lastFrameMillis_) * 0.001f);
     lastFrameMillis_ = millis();
     memmove(&history_[0], &history_[1], (COLS - 1) * sizeof(float));
     history_[COLS - 1] = amplitude_;
+    if (styles_)
+      styles_->frame(style_, amplitude_, frameSeconds);
     // 7. Render
     renderToScreen_();
   }
@@ -184,6 +197,7 @@ void AudioWavePlugin::appendStatus(JsonDocument& response)
   response["audioWaveGradient"] = gradient_;
   response["audioWaveContrast"] = contrast_;
   response["audioWaveAutoAdjust"] = autoAdjust_;
+  response["audioWaveStyle"] = (uint8_t)style_;
   response["audioWaveRawRMS"] = rawRMS_;
   response["audioWaveLearnedFloor"] = autoLevel_.noiseFloor();
   response["audioWaveReference"] = autoLevel_.reference();
@@ -216,6 +230,15 @@ void AudioWavePlugin::websocketHook(JsonDocument& request)
     changed = changed || value != autoAdjust_;
     autoAdjust_ = value;
   }
+  if (request["style"].is<int>())
+  {
+    const int value = request["style"].as<int>();
+    if (value >= 0 && value < (int)AudioWaveStyle::Count && value != (int)style_)
+    {
+      style_ = (AudioWaveStyle)value;
+      changed = true;
+    }
+  }
   auto update = [&](const char* key, float& current, float low, float high) {
     if (!request[key].is<float>())
       return;
@@ -239,6 +262,7 @@ void AudioWavePlugin::websocketHook(JsonDocument& request)
     storage.putFloat("gradient", gradient_);
     storage.putFloat("audioContrast", contrast_);
     storage.putBool("audioAuto", autoAdjust_);
+    storage.putUChar("audioStyle", (uint8_t)style_);
     storage.end();
   }
 #endif
@@ -303,6 +327,17 @@ void AudioWavePlugin::setupI2S_()
   }
 
   memset(i2sBuf_, 0, bufBytes);
+
+  // About 21 KB, only while Audio Wave runs. Without it the wave still works.
+  if (!styles_)
+  {
+    void* memory = heap_caps_malloc_prefer(sizeof(AudioWaveStyles),
+                                           2,
+                                           MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT,
+                                           MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    if (memory)
+      styles_ = new (memory) AudioWaveStyles();
+  }
 
   // ── Step 1: allocate the RX channel ──────────────────────────────────
   // Pass NULL for tx_handle — RX-only simplex mode.
@@ -394,6 +429,11 @@ void AudioWavePlugin::teardownI2S_()
     i2s_del_channel(rxChan_);
     rxChan_ = nullptr;
   }
+  if (styles_ != nullptr)
+  {
+    heap_caps_free(styles_); // trivially destructible
+    styles_ = nullptr;
+  }
   if (i2sBuf_ != nullptr)
   {
     heap_caps_free(i2sBuf_);
@@ -446,6 +486,16 @@ float AudioWavePlugin::computeRMS_(int samples)
 void AudioWavePlugin::renderToScreen_()
 {
   const uint8_t maxBrightness = Screen.getCurrentBrightness();
+  if (styles_ && style_ != AudioWaveStyle::Wave)
+  {
+    static_assert(AudioWaveStyles::SIZE == COLS && AudioWaveStyles::SIZE == ROWS,
+                  "Audio Wave styles are drawn for a 16x16 panel");
+    uint8_t pixels[AudioWaveStyles::PIXELS];
+    styles_->render(style_, gradient_, contrast_, maxBrightness, pixels);
+    for (int i = 0; i < AudioWaveStyles::PIXELS; i++)
+      Screen.setPixelAtIndex(i, 1, pixels[i]);
+    return;
+  }
   for (int col = 0; col < COLS; col++)
   {
     float amp = history_[col];

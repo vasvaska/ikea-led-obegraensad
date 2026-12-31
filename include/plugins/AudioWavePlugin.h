@@ -4,6 +4,7 @@
 
 #include "AudioAutoLevel.h"
 #include "AudioWaveEnvelope.h"
+#include "AudioWaveStyles.h"
 #include "PluginManager.h"
 #include "driver/gpio.h"
 #include "driver/i2s_std.h" // new ESP-IDF I2S API (IDF >= 5.0 / Arduino core >= 3.x)
@@ -53,6 +54,7 @@ public:
   //   { "noiseFloor":  <float 0.0–0.5> }  absolute RMS threshold subtracted before scaling
   //   { "contrast":    <float 0.01–3.0> }  beat-to-gap brightness contrast
   //   { "gradient":    <float 0.01–3.0> }  brightness falloff gamma
+  //   { "style":       <int 0–3> }         wave, ripples, centre out, spectrum
   void websocketHook(JsonDocument& request) override;
 
   void appendStatus(JsonDocument& response);
@@ -100,6 +102,9 @@ private:
   float contrast_ = 1.6f;
 
   // ── Rendering ─────────────────────────────────────────────────────────
+  // Allocated with the audio buffers; null means only the wave can be drawn
+  AudioWaveStyles* styles_ = nullptr;
+  AudioWaveStyle style_ = AudioWaveStyle::Wave;
   void renderToScreen_();
 
   // ── Concurrency control ───────────────────────────────────────────────

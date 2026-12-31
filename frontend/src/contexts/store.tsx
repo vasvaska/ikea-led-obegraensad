@@ -70,6 +70,7 @@ const [mainStore, setStore] = createStore<Store>({
   livePreview: readLivePreview(),
   power: true,
   audioWaveAutoAdjust: true,
+  audioWaveStyle: 0,
   audioWaveGain: 0.5,
   audioWaveNoiseFloor: 0.4,
   audioWaveGradient: 2.2,
@@ -100,6 +101,7 @@ const actions: StoreActions = {
   setSchedule: set("schedule"),
   setPower: set("power"),
   setAudioWaveAutoAdjust: set("audioWaveAutoAdjust"),
+  setAudioWaveStyle: set("audioWaveStyle"),
   setAudioWaveGain: set("audioWaveGain"),
   setAudioWaveNoiseFloor: set("audioWaveNoiseFloor"),
   setAudioWaveGradient: set("audioWaveGradient"),
@@ -218,6 +220,10 @@ export const StoreProvider = (props?: { value?: Store; children?: JSX.Element })
 
           if (isValidBoolean(json.audioWaveAutoAdjust)) {
             actions.setAudioWaveAutoAdjust(json.audioWaveAutoAdjust);
+          }
+
+          if (isValidNumber(json.audioWaveStyle)) {
+            actions.setAudioWaveStyle(json.audioWaveStyle);
           }
 
           if (isValidNumber(json.audioWaveGain)) {
