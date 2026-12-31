@@ -21,11 +21,7 @@ void WeatherPlugin::setup()
   Screen.clear();
 
 #ifdef ESP32
-  if (secureClient == nullptr)
-  {
-    secureClient = new WiFiClientSecure();
-    secureClient->setCACert(WTTR_ROOT_CA);
-  }
+  secureClient.setCACert(WTTR_ROOT_CA);
 #endif
 
   // If we have cached data and it's still fresh (< 30 minutes old), redraw it
@@ -79,15 +75,7 @@ void WeatherPlugin::update()
   Serial.println(weatherApiString);
 
 #ifdef ESP32
-  if (secureClient != nullptr)
-  {
-    http.begin(*secureClient, weatherApiString);
-  }
-  else
-  {
-    Serial.println("Secure client not initialized!");
-    return;
-  }
+  http.begin(secureClient, weatherApiString);
 #endif
 #ifdef ESP8266
   http.begin(wiFiClient, weatherApiString);
@@ -220,12 +208,7 @@ void WeatherPlugin::teardown()
 {
   http.end();
 #ifdef ESP32
-  if (secureClient != nullptr)
-  {
-    secureClient->stop();
-    delete secureClient;
-    secureClient = nullptr;
-  }
+  secureClient.stop();
 #endif
 }
 
