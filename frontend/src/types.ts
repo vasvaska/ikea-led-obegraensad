@@ -39,6 +39,7 @@ export interface StoreActions {
   setPower: (power: boolean) => void;
   send: (message: string | ArrayBuffer) => void;
   setAudioWaveAutoAdjust: (enabled: boolean) => void;
+  setAudioWaveStyle: (style: number) => void;
   setAudioWaveGain: (audioWaveGain: number) => void;
   setAudioWaveNoiseFloor: (audioWaveNoiseFloor: number) => void;
   setAudioWaveContrast: (contrast: number) => void;
@@ -63,6 +64,7 @@ export interface Store {
   connectionStatus?: string;
   schedule: ScheduleItem[];
   audioWaveAutoAdjust: boolean;
+  audioWaveStyle: number;
   audioWaveGain: number;
   audioWaveNoiseFloor: number;
   audioWaveGradient: number;

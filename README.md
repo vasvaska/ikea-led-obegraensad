@@ -78,6 +78,16 @@ consistent fade. On ESP32, a separate 20 kHz PWM signal dims the
 panel through its active-low enable pin, preserving the full pixel gradient even
 at very low global brightness. Software dimming remains the fallback.
 
+Audio Wave has three **styles**, chosen in the WebGUI and saved on the lamp (0 to 2
+as `style` in the `audiowave` websocket event):
+
+- **Wave** is the scrolling waveform described above, and the default.
+- **Ripples** lets loudness leave the centre as a round gradient, with a ring for
+  each beat. Beats come from the bass, or from overall loudness when there is little.
+- **Centre out** opens the wave from the middle to both sides at half the speed.
+
+All styles use the same automatic or manual adjustment.
+
 The processor uses fresh microphone samples after a backlog and reports sample
 age, maximum processing gap, and drained blocks in its websocket diagnostics.
 `GET /api/info` reports whether hardware dimming is active (`hardwareBrightness`).
@@ -99,6 +109,8 @@ The portable level processor can be tested with a host C++17 compiler:
 ```sh
 g++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/audio_auto_level_test.cpp -o audio_auto_level_test
 ./audio_auto_level_test
+g++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/audio_wave_styles_test.cpp -o audio_wave_styles_test
+./audio_wave_styles_test
 ```
 
 ### Updates from the original project

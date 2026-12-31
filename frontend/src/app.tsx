@@ -122,6 +122,11 @@ export const App: Component = () => {
     wsMessage("audiowave", { autoAdjust: enabled });
   };
 
+  const handleAudioWaveStyleChange = (style: number) => {
+    actions.setAudioWaveStyle(style);
+    wsMessage("audiowave", { style });
+  };
+
   const handleAudioWaveGainChange = (value: number, shouldSend = false) => {
     actions.setAudioWaveGain(value);
     if (shouldSend) {
@@ -293,6 +298,7 @@ export const App: Component = () => {
           onGOLDelayChange={handleGOLDelayChange}
           onPersistPlugin={handlePersistPlugin}
           onAudioWaveAutoAdjustChange={handleAudioWaveAutoAdjustChange}
+          onAudioWaveStyleChange={handleAudioWaveStyleChange}
           onAudioWaveGainChange={handleAudioWaveGainChange}
           onAudioWaveNoiseFloorChange={handleAudioWaveNoiseFloorChange}
           onAudioWaveContrastChange={handleAudioWaveContrastChange}

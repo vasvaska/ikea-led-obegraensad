@@ -32,11 +32,15 @@ interface SidebarProps {
   onPersistPlugin: () => void;
   onGOLDelayChange: (value: number, shouldSend?: boolean) => void;
   onAudioWaveAutoAdjustChange: (enabled: boolean) => void;
+  onAudioWaveStyleChange: (style: number) => void;
   onAudioWaveGainChange: (value: number, shouldSend?: boolean) => void;
   onAudioWaveNoiseFloorChange: (value: number, shouldSend?: boolean) => void;
   onAudioWaveContrastChange: (value: number, shouldSend?: boolean) => void;
   onAudioWaveGradientChange: (value: number, shouldSend?: boolean) => void;
 }
+
+// Indexes match AudioWaveStyle in the firmware
+const AUDIO_WAVE_STYLES = ["Wave", "Ripples", "Centre out"];
 
 const toPercent = (value: number) => `${Math.round((value / 255) * 100)}%`;
 
@@ -231,6 +235,21 @@ export const Sidebar: Component<SidebarProps> = (props) => {
 
       <Show when={isPlugin("audiowave") && !store?.isActiveScheduler}>
         <SidebarSection title="Audio Wave">
+          <div class="space-y-2">
+            <label for="audio-wave-style" class="block text-xs text-muted">
+              Style
+            </label>
+            <select
+              id="audio-wave-style"
+              class="input"
+              onChange={(e) => props.onAudioWaveStyleChange(parseInt(e.currentTarget.value, 10))}
+              value={store.audioWaveStyle}
+            >
+              <For each={AUDIO_WAVE_STYLES}>
+                {(name, index) => <option value={index()}>{name}</option>}
+              </For>
+            </select>
+          </div>
           <label class="flex cursor-pointer items-center justify-between gap-3 text-sm">
             <span>Automatic adjustment</span>
             <input
