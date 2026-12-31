@@ -73,6 +73,8 @@ private:
 
   bool mustDefer() const;
   Plugin *findPlugin(int pluginId) const;
+  // id of the switch that is still queued, else of the active plugin
+  int currentOrQueuedId() const;
   void activatePlugin(Plugin *plugin);
   void renderPluginId(int pluginId);
 
@@ -90,6 +92,7 @@ public:
   void runActivePlugin();
   void setupActivePlugin();
   void activateNextPlugin();
+  void activatePreviousPlugin();
   void persistActivePlugin();
   void init();
   void activatePersistedPlugin();

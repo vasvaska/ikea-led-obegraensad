@@ -99,6 +99,7 @@ BrightnessSchedule::ConfigureStatus BrightnessSchedule::configureFromJson(JsonVa
   startMinute_ = startMinute;
   endMinute_ = endMinute;
   brightness_ = static_cast<uint8_t>(brightness);
+  override_ = -1;
   persist();
   update();
   return ConfigureStatus::Success;
@@ -123,7 +124,12 @@ void BrightnessSchedule::update()
 
   const bool wasActive = active_;
   active_ = shouldBeActive;
-  const uint8_t targetBrightness = active_ ? brightness_ : Screen.getBaseBrightness();
+  if (!active_)
+  {
+    override_ = -1;
+  }
+  const uint8_t scheduledBrightness = override_ >= 0 ? override_ : brightness_;
+  const uint8_t targetBrightness = active_ ? scheduledBrightness : Screen.getBaseBrightness();
   if (Screen.getCurrentBrightness() != targetBrightness)
   {
     Screen.setDisplayedBrightness(targetBrightness);
@@ -133,6 +139,17 @@ void BrightnessSchedule::update()
   {
     sendInfo();
   }
+}
+
+bool BrightnessSchedule::overrideActive(uint8_t brightness)
+{
+  if (!active_)
+  {
+    return false;
+  }
+  override_ = brightness;
+  update();
+  return true;
 }
 
 void BrightnessSchedule::writeToJson(JsonObject object) const

@@ -9,16 +9,55 @@
             {
               "name": "mode",
               "type": "DISPLAY_MODE"
+            },
+            {
+              "name": "brightness",
+              "type": "AMAZON.NUMBER"
             }
           ],
           "samples": [
             "{mode}",
+            "{mode} please",
+            "{mode} on",
+            "{mode} mode",
             "show {mode}",
+            "show me {mode}",
+            "show the {mode}",
+            "show me the {mode}",
+            "to show {mode}",
             "start {mode}",
+            "start the {mode}",
+            "play {mode}",
+            "display {mode}",
+            "put on {mode}",
+            "put {mode} on",
+            "turn on {mode}",
+            "turn {mode} on",
             "switch to {mode}",
+            "switch to the {mode}",
+            "switch on {mode}",
             "change to {mode}",
+            "change to the {mode}",
+            "change the mode to {mode}",
+            "set the mode to {mode}",
+            "set mode to {mode}",
+            "set it to {mode}",
+            "go to {mode}",
             "activate {mode}",
-            "I want {mode}"
+            "mode {mode}",
+            "for {mode}",
+            "for the {mode}",
+            "give me {mode}",
+            "I want {mode}",
+            "I want to see {mode}",
+            "I want to see the {mode}",
+            "I would like {mode}",
+            "let me see {mode}",
+            "{mode} at {brightness} percent",
+            "{mode} with {brightness} percent brightness",
+            "show {mode} at {brightness} percent",
+            "show {mode} with {brightness} percent brightness",
+            "start {mode} at {brightness} percent"
           ]
         },
         {
@@ -30,13 +69,332 @@
             }
           ],
           "samples": [
+            "{brightness}",
+            "{brightness} percent",
+            "to {brightness} percent",
             "brightness {brightness}",
             "brightness {brightness} percent",
+            "brightness to {brightness}",
+            "brightness to {brightness} percent",
+            "{brightness} percent brightness",
+            "for brightness {brightness} percent",
+            "for {brightness} percent brightness",
             "set brightness to {brightness}",
             "set brightness to {brightness} percent",
+            "set the brightness to {brightness}",
+            "set the brightness to {brightness} percent",
+            "change the brightness to {brightness} percent",
             "make the lamp {brightness} percent bright",
-            "dim to {brightness} percent"
+            "set the lamp to {brightness} percent",
+            "set it to {brightness} percent",
+            "dim to {brightness}",
+            "dim to {brightness} percent",
+            "dim the lamp to {brightness} percent",
+            "dim the light to {brightness} percent"
           ]
+        },
+        {
+          "name": "SetBrightnessLevelIntent",
+          "slots": [
+            {
+              "name": "level",
+              "type": "BRIGHTNESS_LEVEL"
+            }
+          ],
+          "samples": [
+            "{level}",
+            "brightness {level}",
+            "brightness to {level}",
+            "{level} brightness",
+            "set brightness to {level}",
+            "set the brightness to {level}",
+            "set it to {level}",
+            "make it {level}",
+            "make the lamp {level}",
+            "make the light {level}",
+            "go {level}",
+            "dim to {level}"
+          ]
+        },
+        {
+          "name": "BrighterIntent",
+          "slots": [
+            {
+              "name": "brightness",
+              "type": "AMAZON.NUMBER"
+            }
+          ],
+          "samples": [
+            "brighter",
+            "a bit brighter",
+            "a little brighter",
+            "make it brighter",
+            "make it a bit brighter",
+            "make it a little brighter",
+            "make the lamp brighter",
+            "make the light brighter",
+            "go brighter",
+            "get brighter",
+            "more light",
+            "more brightness",
+            "too dark",
+            "it's too dark",
+            "turn it up",
+            "turn up the brightness",
+            "turn the brightness up",
+            "brighten",
+            "brighten the lamp",
+            "increase the brightness",
+            "increase brightness",
+            "{brightness} percent brighter",
+            "make it {brightness} percent brighter",
+            "increase the brightness by {brightness} percent",
+            "turn up the brightness by {brightness} percent"
+          ]
+        },
+        {
+          "name": "DimmerIntent",
+          "slots": [
+            {
+              "name": "brightness",
+              "type": "AMAZON.NUMBER"
+            }
+          ],
+          "samples": [
+            "darker",
+            "dimmer",
+            "a bit darker",
+            "a bit dimmer",
+            "a little darker",
+            "a little dimmer",
+            "make it darker",
+            "make it dimmer",
+            "make it a bit darker",
+            "make it a bit dimmer",
+            "make it a little dimmer",
+            "make the lamp darker",
+            "make the lamp dimmer",
+            "make the light dimmer",
+            "go darker",
+            "get darker",
+            "less light",
+            "less bright",
+            "less brightness",
+            "too bright",
+            "it's too bright",
+            "turn it down",
+            "turn down the brightness",
+            "turn the brightness down",
+            "dim the lamp",
+            "dim the light",
+            "decrease the brightness",
+            "decrease brightness",
+            "reduce the brightness",
+            "{brightness} percent darker",
+            "{brightness} percent dimmer",
+            "make it {brightness} percent darker",
+            "make it {brightness} percent dimmer",
+            "decrease the brightness by {brightness} percent",
+            "turn down the brightness by {brightness} percent"
+          ]
+        },
+        {
+          "name": "PowerOnIntent",
+          "samples": [
+            "on",
+            "turn on",
+            "to turn on",
+            "switch on",
+            "power on",
+            "turn yourself on",
+            "turn the lamp on",
+            "turn on the lamp",
+            "turn the light on",
+            "turn on the light",
+            "turn the display on",
+            "switch the lamp on",
+            "switch on the lamp",
+            "light on",
+            "lamp on",
+            "wake up"
+          ]
+        },
+        {
+          "name": "PowerOffIntent",
+          "samples": [
+            "off",
+            "turn off",
+            "to turn off",
+            "switch off",
+            "power off",
+            "turn yourself off",
+            "turn the lamp off",
+            "turn off the lamp",
+            "turn the light off",
+            "turn off the light",
+            "turn the display off",
+            "switch the lamp off",
+            "switch off the lamp",
+            "light off",
+            "lamp off",
+            "good night",
+            "go to sleep"
+          ]
+        },
+        {
+          "name": "NextModeIntent",
+          "samples": [
+            "next",
+            "next mode",
+            "the next mode",
+            "next one",
+            "the next one",
+            "next animation",
+            "show the next mode",
+            "show me the next mode",
+            "show the next animation",
+            "go to the next mode",
+            "switch to the next mode",
+            "change the mode",
+            "change mode",
+            "switch modes",
+            "another mode",
+            "another one",
+            "something else",
+            "show something else",
+            "show me something else"
+          ]
+        },
+        {
+          "name": "PreviousModeIntent",
+          "samples": [
+            "previous",
+            "back",
+            "go back",
+            "previous mode",
+            "the previous mode",
+            "last mode",
+            "previous one",
+            "the previous one",
+            "previous animation",
+            "show the previous mode",
+            "show me the previous mode",
+            "show the previous animation",
+            "go to the previous mode",
+            "go back to the previous mode",
+            "switch to the previous mode",
+            "one mode back"
+          ]
+        },
+        {
+          "name": "SurpriseIntent",
+          "samples": [
+            "surprise me",
+            "to surprise me",
+            "surprise",
+            "random",
+            "random mode",
+            "a random mode",
+            "pick a random mode",
+            "show a random mode",
+            "show me a random mode",
+            "show anything",
+            "show me anything",
+            "anything",
+            "pick something",
+            "pick one",
+            "pick one for me",
+            "choose something",
+            "choose for me",
+            "you choose",
+            "you decide"
+          ]
+        },
+        {
+          "name": "SetAudioStyleIntent",
+          "slots": [
+            {
+              "name": "style",
+              "type": "AUDIO_STYLE"
+            }
+          ],
+          "samples": [
+            "music with {style}",
+            "music as {style}",
+            "music in {style} style",
+            "music style {style}",
+            "audio style {style}",
+            "style {style}",
+            "{style} style",
+            "show music with {style}",
+            "show music as {style}",
+            "show the music with {style}",
+            "show the music as {style}",
+            "show me music with {style}",
+            "show me music as {style}",
+            "set the style to {style}",
+            "set style to {style}",
+            "set the music style to {style}",
+            "set music style to {style}",
+            "change the style to {style}",
+            "change the music style to {style}",
+            "switch the style to {style}",
+            "switch the music style to {style}",
+            "use the {style} style"
+          ]
+        },
+        {
+          "name": "ShowMessageIntent",
+          "slots": [
+            {
+              "name": "text",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "write {text}",
+            "to write {text}",
+            "message {text}",
+            "the message {text}",
+            "the text {text}",
+            "show the text {text}",
+            "show the message {text}",
+            "show the words {text}",
+            "display the text {text}",
+            "display the message {text}",
+            "write the message {text}",
+            "write the text {text}",
+            "scroll the text {text}",
+            "spell {text}"
+          ]
+        },
+        {
+          "name": "ListModesIntent",
+          "samples": [
+            "what modes are there",
+            "what modes do you have",
+            "what modes do you know",
+            "which modes are there",
+            "which modes do you have",
+            "which modes can you show",
+            "what animations are there",
+            "what animations do you have",
+            "what can you show",
+            "what can you show me",
+            "what can you display",
+            "list",
+            "list modes",
+            "list all modes",
+            "list the modes",
+            "modes",
+            "all modes",
+            "name all modes",
+            "tell me the modes"
+          ]
+        },
+        {
+          "name": "AMAZON.FallbackIntent",
+          "samples": []
         },
         {
           "name": "AMAZON.CancelIntent",
@@ -49,6 +407,14 @@
         {
           "name": "AMAZON.StopIntent",
           "samples": []
+        },
+        {
+          "name": "AMAZON.NoIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.NavigateHomeIntent",
+          "samples": []
         }
       ],
       "types": [
@@ -59,98 +425,263 @@
               "id": "MODE_1",
               "name": {
                 "value": "stars",
-                "synonyms": ["star field", "starry sky"]
+                "synonyms": [
+                  "star field",
+                  "starry sky",
+                  "night sky",
+                  "star"
+                ]
               }
             },
             {
               "id": "MODE_2",
               "name": {
                 "value": "lines",
-                "synonyms": ["line pattern"]
+                "synonyms": [
+                  "line pattern",
+                  "line",
+                  "stripes"
+                ]
               }
             },
             {
               "id": "MODE_3",
               "name": {
                 "value": "circles",
-                "synonyms": ["circle"]
+                "synonyms": [
+                  "circle"
+                ]
               }
             },
             {
               "id": "MODE_4",
               "name": {
                 "value": "matrix rain",
-                "synonyms": ["matrix"]
+                "synonyms": [
+                  "matrix",
+                  "rain",
+                  "code rain"
+                ]
               }
             },
             {
               "id": "MODE_5",
               "name": {
                 "value": "firework",
-                "synonyms": ["fireworks"]
+                "synonyms": [
+                  "fireworks",
+                  "rockets"
+                ]
               }
             },
             {
               "id": "MODE_6",
               "name": {
                 "value": "transit clock",
-                "synonyms": ["Vienna transport", "departures", "clock"]
+                "synonyms": [
+                  "Vienna transport",
+                  "departures",
+                  "departure times",
+                  "clock",
+                  "time",
+                  "tram"
+                ]
               }
             },
             {
               "id": "MODE_7",
               "name": {
                 "value": "weather",
-                "synonyms": ["weather report"]
+                "synonyms": [
+                  "weather report",
+                  "temperature",
+                  "forecast"
+                ]
               }
             },
             {
               "id": "MODE_8",
               "name": {
                 "value": "lava",
-                "synonyms": ["blobs", "blob"]
+                "synonyms": [
+                  "blobs",
+                  "blob",
+                  "lava lamp"
+                ]
               }
             },
             {
               "id": "MODE_9",
               "name": {
                 "value": "wave",
-                "synonyms": ["waves"]
+                "synonyms": [
+                  "waves",
+                  "ocean"
+                ]
               }
             },
             {
               "id": "MODE_10",
               "name": {
                 "value": "bubbles",
-                "synonyms": ["bubble"]
+                "synonyms": [
+                  "bubble",
+                  "soap bubbles"
+                ]
               }
             },
             {
               "id": "MODE_11",
               "name": {
                 "value": "meteor shower",
-                "synonyms": ["meteors", "shooting stars"]
+                "synonyms": [
+                  "meteors",
+                  "meteor",
+                  "shooting stars",
+                  "shooting star",
+                  "falling stars"
+                ]
               }
             },
             {
               "id": "MODE_12",
               "name": {
                 "value": "music",
-                "synonyms": ["audio wave", "sound"]
+                "synonyms": [
+                  "audio wave",
+                  "sound",
+                  "music mode",
+                  "visualizer",
+                  "equalizer",
+                  "party",
+                  "party mode"
+                ]
               }
             },
             {
               "id": "MODE_13",
               "name": {
                 "value": "constellations",
-                "synonyms": ["constellation"]
+                "synonyms": [
+                  "constellation",
+                  "zodiac"
+                ]
               }
             },
             {
               "id": "MODE_14",
               "name": {
                 "value": "ambience",
-                "synonyms": ["ambient mode", "variety", "random mode"]
+                "synonyms": [
+                  "ambient",
+                  "ambient mode",
+                  "variety",
+                  "playlist",
+                  "relax",
+                  "cozy"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "AUDIO_STYLE",
+          "values": [
+            {
+              "id": "STYLE_0",
+              "name": {
+                "value": "wave",
+                "synonyms": [
+                  "waves",
+                  "classic",
+                  "normal",
+                  "standard"
+                ]
+              }
+            },
+            {
+              "id": "STYLE_1",
+              "name": {
+                "value": "ripples",
+                "synonyms": [
+                  "ripple",
+                  "rings",
+                  "water rings"
+                ]
+              }
+            },
+            {
+              "id": "STYLE_2",
+              "name": {
+                "value": "centre out",
+                "synonyms": [
+                  "center out",
+                  "centre",
+                  "center",
+                  "from the middle",
+                  "middle"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "BRIGHTNESS_LEVEL",
+          "values": [
+            {
+              "id": "LEVEL_100",
+              "name": {
+                "value": "maximum",
+                "synonyms": [
+                  "max",
+                  "full",
+                  "full brightness",
+                  "brightest",
+                  "as bright as possible"
+                ]
+              }
+            },
+            {
+              "id": "LEVEL_75",
+              "name": {
+                "value": "bright",
+                "synonyms": [
+                  "high"
+                ]
+              }
+            },
+            {
+              "id": "LEVEL_50",
+              "name": {
+                "value": "medium",
+                "synonyms": [
+                  "half",
+                  "half brightness",
+                  "halfway"
+                ]
+              }
+            },
+            {
+              "id": "LEVEL_20",
+              "name": {
+                "value": "dim",
+                "synonyms": [
+                  "low",
+                  "dark"
+                ]
+              }
+            },
+            {
+              "id": "LEVEL_5",
+              "name": {
+                "value": "minimum",
+                "synonyms": [
+                  "min",
+                  "lowest",
+                  "dimmest",
+                  "night light",
+                  "as dim as possible"
+                ]
               }
             }
           ]

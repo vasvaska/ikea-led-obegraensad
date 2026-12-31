@@ -20,6 +20,8 @@ private:
   uint16_t endMinute_ = DEFAULT_END_MINUTE;
   uint8_t brightness_ = DEFAULT_SCHEDULED_BRIGHTNESS;
   bool active_ = false;
+  // brightness asked for while the schedule is active, -1 if none
+  int override_ = -1;
   bool initialized_ = false;
 
   void persist();
@@ -41,6 +43,9 @@ public:
 
   void init();
   void update();
+  // Shows a brightness until the current schedule window ends, leaving the
+  // schedule and the daytime brightness alone. False if no window is active.
+  bool overrideActive(uint8_t brightness);
   ConfigureStatus configureFromJson(JsonVariantConst source);
   void writeToJson(JsonObject object) const;
 };

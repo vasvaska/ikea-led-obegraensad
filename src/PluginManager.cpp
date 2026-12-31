@@ -344,25 +344,28 @@ size_t PluginManager::getNumPlugins()
   return plugins.size();
 }
 
-void PluginManager::activateNextPlugin()
+int PluginManager::currentOrQueuedId() const
 {
   // step from a switch that is still queued so repeated presses keep advancing
-  int currentId = -1;
 #ifdef ESP32
-  currentId = requestedPluginId;
+  const int queuedId = requestedPluginId;
+  if (queuedId >= 0)
+  {
+    return queuedId;
+  }
 #endif
-  if (currentId < 0)
-  {
-    Plugin *plugin = activePlugin;
-    currentId = plugin ? plugin->getId() : 0;
-  }
+  Plugin *plugin = activePlugin;
+  return plugin ? plugin->getId() : 0;
+}
 
-  if (currentId >= 1 && currentId < (int)getNumPlugins())
-  {
-    setActivePluginById(currentId + 1);
-  }
-  else
-  {
-    setActivePluginById(1);
-  }
+void PluginManager::activateNextPlugin()
+{
+  const int currentId = currentOrQueuedId();
+  setActivePluginById(currentId >= 1 && currentId < (int)getNumPlugins() ? currentId + 1 : 1);
+}
+
+void PluginManager::activatePreviousPlugin()
+{
+  const int currentId = currentOrQueuedId();
+  setActivePluginById(currentId > 1 ? currentId - 1 : (int)getNumPlugins());
 }
