@@ -14,7 +14,7 @@ public:
   void reset()
   {
     count_ = next_ = changes_ = 0;
-    bucketTime_ = bucketPower_ = floor_ = reference_ = output_ = 0.0f;
+    bucketTime_ = bucketPower_ = floor_ = reference_ = output_ = shown_ = 0.0f;
     baseline_ = windowRMS_ = targetFloor_ = targetReference_ = 0.0f;
     aboveTime_ = belowTime_ = steadyTime_ = 0.0f;
   }
@@ -22,10 +22,10 @@ public:
   float process(float rms, float seconds)
   {
     if (!std::isfinite(rms) || rms < 0.0f || !std::isfinite(seconds) || seconds <= 0.0f)
-      return output_;
+      return shown_;
     const float power = rms * rms;
     if (!std::isfinite(power))
-      return output_;
+      return shown_;
     const float dt = std::min(seconds, 0.1f);
     float remaining = dt;
     while (remaining > 0.000001f)
@@ -53,7 +53,12 @@ public:
     const float signal = std::max(0.0f, rms - floor_);
     const float target = signal / (signal + range * 0.65f);
     output_ = follow(output_, target, dt, target > output_ ? 0.008f : 0.070f);
-    return output_;
+    // Fade out while the one-second loudness is no more than room noise, which
+    // the controller would otherwise stretch up like a quiet song. Only the
+    // drawn height fades; the learned levels are untouched.
+    const float audible = (windowRMS_ - QUIET_RMS) / (AUDIBLE_RMS - QUIET_RMS);
+    shown_ = output_ * std::max(0.0f, std::min(1.0f, audible));
+    return shown_;
   }
 
   float noiseFloor() const
@@ -89,6 +94,11 @@ private:
   static constexpr size_t WINDOW_SIZE = 20;
   static constexpr float BUCKET_SECONDS = 0.05f;
   static constexpr float MIN_LEVEL = 0.0001f;
+  // One-second loudness (audioWaveWindowRMS) that draws nothing, and from which
+  // sound is drawn at full height. Measured on the lamp: a PC fan alone sits
+  // around 0.15, music with the fan around 0.47. Lower both for quieter music.
+  static constexpr float QUIET_RMS = 0.20f;
+  static constexpr float AUDIBLE_RMS = 0.28f;
   static constexpr float UPPER_RATIO = 1.412538f; // +3 dB in RMS amplitude
   static constexpr float LOWER_RATIO = 0.707946f; // -3 dB
   static constexpr float CREST_FACTOR = 1.6f;
@@ -101,6 +111,7 @@ private:
   float floor_ = 0.0f;
   float reference_ = 0.0f;
   float output_ = 0.0f;
+  float shown_ = 0.0f;
   float baseline_ = 0.0f;
   float windowRMS_ = 0.0f;
   float targetFloor_ = 0.0f;
