@@ -37,9 +37,10 @@ int main()
     level.process(0.02f, 0.01f);
   assert(level.process(0.02f, 0.01f) < 0.01f);
   level.reset();
-  float normal = run(level, 1.0f, 15);
-  float quiet = run(level, 0.1f, 12);
-  float loud = run(level, 10.0f, 12);
+  // Above the room-noise fade, height must not depend on volume.
+  float normal = run(level, 10.0f, 15);
+  float quiet = run(level, 1.0f, 12);
+  float loud = run(level, 100.0f, 12);
   std::printf("mean amplitude normal=%.3f quiet=%.3f loud=%.3f\n", normal, quiet, loud);
   assert(normal > 0.1f && normal < 0.8f);
   assert(std::abs(quiet - normal) < 0.12f);
@@ -47,7 +48,7 @@ int main()
   for (int i = 0; i < 1600; ++i)
     level.process(0.002f, 0.01f);
   assert(level.process(0.002f, 0.01f) < 0.01f);
-  float resume = run(level, 0.2f, 12);
+  float resume = run(level, 2.0f, 12);
   assert(resume > 0.1f);
 
   AudioAutoLevel fast, slow;
@@ -140,10 +141,29 @@ int main()
     assert(highFloor - lowFloor < 0.001f);
   }
 
+  // Room noise after the music stops must stay dark, even once the controller
+  // has settled on it, and music must return at its usual height. The fan level
+  // and its swing are modelled on readings from the lamp.
+  for (float fan : {0.01f, 0.155f})
+  {
+    AudioAutoLevel room;
+    run(room, 1, 15);
+    for (int i = 0; i < 2000; ++i)
+    {
+      const float t = i * 0.01f;
+      const float noise = fan * (1.0f + 0.5f * std::sin(t * 4.0f) * std::sin(t * 1.3f));
+      const float out = room.process(noise, 0.01f);
+      if (i > 150)
+        assert(out == 0.0f);
+    }
+    assert(room.baseline() < 0.2f);
+    assert(run(room, 1, 12) > 0.1f);
+  }
+
   // Large sustained volume changes still recover after the deliberate hold.
   AudioAutoLevel transition;
-  run(transition, 1, 15);
-  float recovered = run(transition, 0.05f, 4.0f);
+  run(transition, 20, 15);
+  float recovered = run(transition, 1, 4.0f);
   assert(recovered > 0.12f);
 
   // Attack and release should reveal a beat promptly without a long glowing tail.
